@@ -1,5 +1,6 @@
 ; Flashpoint: installer per l'utente corrente, senza permessi di amministratore.
-; Uso: makensis -DVERSIONE=0.2.0 -DDA=cartella-con-Flashpoint.exe installer/Flashpoint.nsi
+; Uso: makensis -DVERSIONE=0.3.0 -DDA=cartella-con-Flashpoint.exe installer/Flashpoint.nsi
+; Con /S /AGGIORNA (usato dal programma) aspetta la chiusura, sostituisce i file e riapre.
 Unicode true
 SetCompressor /SOLID lzma
 ManifestDPIAware true
@@ -49,6 +50,8 @@ VIAddVersionKey /LANG=1040 "LegalCopyright" "© 2026 Stefano Alessandri, licenza
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Italian"
 
+Var Aggiorna
+
 ; Aspetta che il programma sia chiuso. Il file si apre in scrittura solo se nessuno lo usa.
 !macro AspettaChiusura un
 Function ${un}AspettaChiusura
@@ -63,8 +66,8 @@ Function ${un}AspettaChiusura
   occupato:
   IntOp $1 $1 + 1
   Sleep 250
-  IntCmp $1 20 0 ciclo 0
-  StrCpy $1 0
+  IntCmp $1 80 0 ciclo 0
+  StrCpy $1 60
   MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${NOME} è ancora aperto. Chiudilo e premi Riprova." /SD IDCANCEL IDRETRY ciclo
   SetErrorLevel 2
   Quit
@@ -81,6 +84,14 @@ Function .onInit
     SetErrorLevel 3
     Quit
   ${EndIf}
+  StrCpy $Aggiorna 0
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/AGGIORNA" $R1
+  ${IfNot} ${Errors}
+    StrCpy $Aggiorna 1
+  ${EndIf}
+  ClearErrors
 FunctionEnd
 
 Section "${NOME}" SecBase
@@ -114,7 +125,10 @@ Section "${NOME}" SecBase
 SectionEnd
 
 Section "Collegamento sul desktop" SecDesktop
-  CreateShortCut "$DESKTOP\${NOME}.lnk" "$INSTDIR\Flashpoint.exe"
+  ; Un aggiornamento non rimette il collegamento a chi l'ha tolto
+  ${If} $Aggiorna = 0
+    CreateShortCut "$DESKTOP\${NOME}.lnk" "$INSTDIR\Flashpoint.exe"
+  ${EndIf}
 SectionEnd
 
 Section "-WebView2"
@@ -131,6 +145,12 @@ Section "-WebView2"
     fine:
   ${EndIf}
 SectionEnd
+
+Function .onInstSuccess
+  ${If} $Aggiorna = 1
+    Exec '"$INSTDIR\Flashpoint.exe"'
+  ${EndIf}
+FunctionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecBase} "Il programma e il collegamento nel menu Start."

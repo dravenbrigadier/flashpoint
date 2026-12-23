@@ -52,6 +52,9 @@ fn servi(m: &Motore, mut s: std::net::TcpStream) {
             "togli_fonte" => e(m.togli_fonte(&t("id"))),
             "dettagli" => { let _ = m.letta(&t("id")); m.dettagli(&t("id")) }
             "riassumi" => m.riassumi(&t("id")).map(Value::String),
+            "cerca_aggiornamento" => m.cerca_aggiornamento(v["daSolo"] == true).map(|u| json!(u)),
+            "appena_aggiornato" => Ok(json!(m.appena_aggiornato())),
+            "installa_aggiornamento" => m.scarica_aggiornamento().map(|p| json!(p)),
             "cerca_ia" => Ok(json!(m.cerca_ia())),
             "riepilogo" => m.riepilogo(&t("giorno"), v["rifai"] == true).map(|r| json!({ "riepilogo": r, "giorni": m.giorni() })),
             "apri" => m.link(&t("id")).map(Value::String),

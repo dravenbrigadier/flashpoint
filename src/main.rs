@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Ponte tra la finestra e il motore.
-use flashpoint::engine::{ia, tempo, Fonte, Motore, Opzioni, Res, Voce};
+use flashpoint::engine::{ia, tempo, update, Fonte, Motore, Opzioni, Res, Voce};
 use serde_json::{json, Value};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -91,6 +91,26 @@ fn vai(app: &AppHandle, u: &str) -> Res<()> {
     app.opener().open_url(u, None::<&str>).map_err(|e| format!("Impossibile aprire il browser: {e}"))
 }
 
+#[tauri::command]
+async fn cerca_aggiornamento(m: M<'_>, da_solo: bool) -> Res<Option<update::Nuova>> {
+    fuori(&m, move |m| m.cerca_aggiornamento(da_solo)).await?
+}
+#[tauri::command]
+async fn appena_aggiornato(m: M<'_>) -> Res<bool> {
+    fuori(&m, |m| m.appena_aggiornato()).await
+}
+/// Scarica, verifica, avvia l'installer e chiude il programma, che l'installer riapre
+#[tauri::command]
+async fn installa_aggiornamento(app: AppHandle, m: M<'_>) -> Res<()> {
+    if !cfg!(windows) {
+        return Err("L'installer è disponibile solo per Windows.".into());
+    }
+    let exe = fuori(&m, |m| m.scarica_aggiornamento()).await??;
+    update::avvia(&exe)?;
+    app.exit(0);
+    Ok(())
+}
+
 /// Raccoglie a intervalli, o subito quando la finestra lo chiede
 fn giro(m: Arc<Motore>, rx: std::sync::mpsc::Receiver<()>) {
     let mut ultima = 0;
@@ -128,6 +148,8 @@ fn main() {
             for f in ["notizie.db", "notizie.db-wal", "notizie.db-shm"] {
                 let _ = std::fs::remove_file(d.join(f));
             }
+            update::pulisci(&d.join("aggiornamento"));
+            let _ = std::fs::remove_dir(d.join("aggiornamento"));
             let _ = std::fs::remove_dir(d);
         }
         return;
@@ -151,7 +173,7 @@ fn main() {
             std::thread::spawn(move || giro(m, rx));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![stato, aggiorna, metti_opzioni, aggiungi_fonte, togli_fonte, dettagli, riassumi, cerca_ia, riepilogo, apri, apri_ente])
+        .invoke_handler(tauri::generate_handler![stato, aggiorna, metti_opzioni, aggiungi_fonte, togli_fonte, dettagli, riassumi, cerca_ia, riepilogo, apri, apri_ente, cerca_aggiornamento, appena_aggiornato, installa_aggiornamento])
         .run(tauri::generate_context!());
     if let Err(e) = r {
         eprintln!("Flashpoint non si avvia: {e}");

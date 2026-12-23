@@ -181,7 +181,21 @@ addEventListener('keydown', e => {
 ascolta('stato', carica)
 ascolta('avanzamento', v => { avanz = v; if (S) { S.in_corso = true; stato() } })
 ascolta('riepilogo', t => { const p = $('#passo'); if (p) p.textContent = t + '.' })
+ascolta('scaricamento', v => { const i = $('.barra i'); if (i) i.style.width = v.fatti / v.totale * 100 + '%'; const p = $('#passo-agg'); if (p) p.textContent = v.fatti >= v.totale ? 'Controllo il file.' : `Scaricati ${num(v.fatti / 1048576, 1)} MB su ${num(v.totale / 1048576, 1)}.` })
 ascolta('riepilogo_pronto', () => avviso('Il riepilogo di oggi è pronto.'))
 setInterval(() => { if (S && !S.in_corso && !document.hidden) mostra() }, 60000)
 if (T) addEventListener('contextmenu', e => { if (!/INPUT/.test(e.target.tagName) && !getSelection().toString()) e.preventDefault() })
+// ---- nuova versione del programma ----
+let nuova = null
+function mostraNuova() { const b = $('#nuova'); b.hidden = !nuova; document.body.classList.toggle('con-nuova', !!nuova); b.textContent = nuova ? 'Versione ' + nuova.versione : ''; b.title = 'È uscita una nuova versione di Flashpoint' }
+async function cercaNuova(daSolo = true) {
+  const n = await chiama('cerca_aggiornamento', { daSolo })
+  if (n || !daSolo) nuova = n
+  mostraNuova()
+  return nuova
+}
+$('#nuova').onclick = () => Pannelli.scelte('programma')
+setTimeout(() => cercaNuova().catch(() => { }), 4000)
+setInterval(() => cercaNuova().catch(() => { }), 6 * 3600e3)
+chiama('appena_aggiornato').then(si => { if (si) avviso('Flashpoint è stato aggiornato.') }).catch(() => { })
 Mappa.apri().then(mostra).catch(avviso); carica()

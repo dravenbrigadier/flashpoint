@@ -136,9 +136,28 @@ const Pannelli = (() => {
       S.ia ? el('h4', null, 'Modello') : null, S.ia ? el('select', { 'aria-label': 'Modello', onchange: e => cambia(o => o.ia_modello = e.target.value).then(rid) }, ...S.ia.modelli.map(m => el('option', { selected: m === S.ia.modello }, m))) : null,
       el('h4', null, 'Indirizzo del servizio'), ind, el('p', { class: 'meta', style: 'margin-top:8px' }, 'Per un altro computer di casa, per esempio http://192.168.1.20:8080')].filter(Boolean)
   }
-  function programma() {
+  // Le note su GitHub sono in Markdown: qui bastano le righe, senza i segni
+  const leggibile = t => t.replace(/\r/g, '').replace(/^#+\s*/gm, '').replace(/^[-*]\s+/gm, '• ').replace(/\*\*|`/g, '').replace(/\*([^*\n]+)\*/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^SHA-256:.*$/gm, '').trim()
+  function aggiornamento(rid) {
+    const box = el('div')
+    const cerca = el('button', { class: 'vuoto-b', onclick: async () => {
+      cerca.disabled = true; cerca.textContent = 'Controllo'
+      try { if (await cercaNuova(false)) return rid(); cerca.replaceWith(el('span', { class: 'meta' }, 'Hai già l’ultima versione.')) } catch (e) { avviso(e); cerca.disabled = false; cerca.textContent = 'Controlla adesso' }
+    } }, 'Controlla adesso')
+    if (!nuova) box.append(el('div', { class: 'fila' }, el('span', null, `Hai la versione ${S.versione}.`), cerca))
+    else {
+      const barra = el('div', { class: 'barra', hidden: true }, el('i')), passo = el('p', { class: 'meta', id: 'passo-agg' })
+      const b = el('button', { class: 'pieno', onclick: async () => {
+        b.disabled = true; barra.hidden = false; passo.textContent = 'Scarico la nuova versione.'
+        try { await chiama('installa_aggiornamento'); passo.textContent = 'Flashpoint si chiude e si riapre aggiornato.' } catch (e) { avviso(e); b.disabled = false; barra.hidden = true; passo.textContent = '' }
+      } }, 'Aggiorna e riapri')
+      box.append(el('p', null, `È uscita la versione ${nuova.versione}, ${num(nuova.peso / 1048576, 1)} MB. Hai la ${S.versione}. Scelte, notizie e riepiloghi restano.`), nuova.note ? el('div', { class: 'novita' }, leggibile(nuova.note)) : '', el('div', { class: 'fila' }, b), barra, passo)
+    }
+    return [el('h4', null, 'Aggiornamento'), box, spunta('Cerca da solo le nuove versioni, una volta al giorno', S.opzioni.aggiornamenti, si => cambia(o => o.aggiornamenti = si))]
+  }
+  function programma(rid) {
     const o = S.opzioni, sc = (et, val, voci, f) => el('div', null, el('h4', null, et), el('select', { 'aria-label': et, onchange: e => f(e.target.value) }, ...voci.map(([v, n]) => el('option', { value: String(v), selected: String(v) === String(val) }, n))))
-    return [el('h3', null, 'Programma'),
+    return [el('h3', null, 'Programma'), ...aggiornamento(rid),
       sc('Cerca notizie ogni', o.minuti, [[5, '5 minuti'], [10, '10 minuti'], [20, '20 minuti'], [30, '30 minuti'], [60, 'Un’ora']], v => cambia(o => o.minuti = +v)),
       sc('Prepara il riepilogo', o.ora_riepilogo, [[24, 'Solo quando lo chiedo'], ...[7, 8, 12, 13, 18, 19, 20, 21, 22].map(h => [h, `Ogni giorno alle ${h}`])], v => cambia(o => o.ora_riepilogo = +v)),
       sc('Dimensione del testo', o.testo, [['normale', 'Normale'], ['grande', 'Grande']], v => cambia(o => o.testo = v)),

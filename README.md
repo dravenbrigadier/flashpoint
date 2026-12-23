@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/copertina.jpg" alt="Flashpoint" width="100%"></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/versione-0.2.0-ff5b45?style=for-the-badge&labelColor=14100f" alt="versione 0.2.0">
+  <img src="https://img.shields.io/badge/versione-0.3.0-ff5b45?style=for-the-badge&labelColor=14100f" alt="versione 0.3.0">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-b07b45?style=for-the-badge&labelColor=14100f" alt="Windows 10 | 11">
   <img src="https://img.shields.io/badge/Rust-Tauri%202-b07b45?style=for-the-badge&labelColor=14100f&logo=rust&logoColor=white" alt="Rust, Tauri 2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licenza-MIT-b07b45?style=for-the-badge&labelColor=14100f" alt="MIT"></a>
@@ -47,6 +47,7 @@ Le notizie e le testate nelle immagini sono inventate.
 - **Dati dal vivo**: terremoti, allerte della Protezione Civile, emergenze nel mondo, vulnerabilità sfruttate, cambi dell'euro.
 - **Riepilogo del giorno**: una pagina da leggere, stampare o salvare in PDF.
 - **IA locale, se c'è**: riassunti, apertura del riepilogo e traduzione dei titoli con Strata, Basalt, Ollama o LM Studio. Senza, funziona tutto il resto.
+- **Aggiornamento**: il programma cerca le nuove versioni una volta al giorno, controlla l'impronta del file, si aggiorna e si riapre. Si può spegnere.
 
 ## Fonti
 
@@ -67,7 +68,7 @@ Titoli e sommari appartengono alle testate. Alcune, come ANSA, permettono l'uso 
 
 ## Dove stanno i dati
 
-In `%APPDATA%\Flashpoint\notizie.db`: notizie per due settimane, scelte, riepiloghi. Nulla viene inviato altrove, a parte le richieste ai siti delle fonti e all'IA che scegli.
+In `%APPDATA%\Flashpoint\notizie.db`: notizie per due settimane, scelte, riepiloghi. Nulla viene inviato altrove, a parte le richieste ai siti delle fonti, a GitHub per gli aggiornamenti e all'IA che scegli.
 
 ## Compilare
 

@@ -10,6 +10,7 @@ pub mod storie;
 pub mod temi;
 pub mod tempo;
 pub mod testo;
+pub mod update;
 
 use archivio::{Archivio, Articolo};
 use rete::{Esito, Marca, Rete};
@@ -61,19 +62,23 @@ pub struct Opzioni {
     pub traduci: bool,
     /// Ora del riepilogo automatico; 24 = mai
     pub ora_riepilogo: u32,
+    /// Cerca da solo le nuove versioni del programma
+    pub aggiornamenti: bool,
     /// "normale" o "grande"
     pub testo: String,
 }
 impl Default for Opzioni {
     fn default() -> Self {
-        Opzioni { temi_spenti: vec![], fonti_spente: vec![], fonti_mie: vec![], regioni: vec![], parole: vec![], escluse: vec![], minuti: 10, ia: true, ia_url: String::new(), ia_modello: String::new(), traduci: true, ora_riepilogo: 20, testo: "normale".into() }
+        Opzioni { temi_spenti: vec![], fonti_spente: vec![], fonti_mie: vec![], regioni: vec![], parole: vec![], escluse: vec![], minuti: 10, ia: true, ia_url: String::new(), ia_modello: String::new(), traduci: true, ora_riepilogo: 20, aggiornamenti: true, testo: "normale".into() }
     }
 }
 
 pub struct Motore {
     pub voce: Box<dyn Voce>,
+    cartella: PathBuf,
     archivio: Archivio,
     rete: Rete,
+    api: String,
     opzioni: RwLock<Opzioni>,
     storie: RwLock<Vec<Storia>>,
     ia: RwLock<Option<ia::Servizio>>,
@@ -108,7 +113,8 @@ impl Motore {
         std::fs::create_dir_all(&cartella).map_err(|e| format!("Impossibile creare {}: {e}", cartella.display()))?;
         let archivio = Archivio::apri(&cartella.join("notizie.db"))?;
         let opzioni = archivio.valore("opzioni").and_then(|v| serde_json::from_str(&v.0).ok()).unwrap_or_default();
-        let m = Motore { voce, archivio, rete: Rete::nuova(prova), opzioni: RwLock::new(opzioni), storie: RwLock::new(vec![]), ia: RwLock::new(None), in_corso: AtomicBool::new(false), traduco: AtomicBool::new(false), scrivo: Mutex::new(()), aggiornato: Mutex::new(0) };
+        let api = prova.as_ref().map(|p| format!("{p}/gh")).unwrap_or_else(|| update::API.into());
+        let m = Motore { voce, cartella, archivio, rete: Rete::nuova(prova), api, opzioni: RwLock::new(opzioni), storie: RwLock::new(vec![]), ia: RwLock::new(None), in_corso: AtomicBool::new(false), traduco: AtomicBool::new(false), scrivo: Mutex::new(()), aggiornato: Mutex::new(0) };
         *m.aggiornato.lock().unwrap() = m.archivio.valore("aggiornato").map(|v| v.1).unwrap_or(0);
         m.ricalcola()?;
         Ok(m)
@@ -403,6 +409,40 @@ impl Motore {
         })();
         self.traduco.store(false, SeqCst);
         r
+    }
+
+    // ---- aggiornamento del programma ----
+
+    /// Da solo cerca una volta al giorno; se c'è una versione nuova lo ripete a ogni avvio
+    pub fn cerca_aggiornamento(&self, da_solo: bool) -> Res<Option<update::Nuova>> {
+        let ora = tempo::adesso();
+        if da_solo && (!self.opzioni().aggiornamenti || self.archivio.valore("aggiornato_controllo").is_some_and(|v| ora - v.1 < 86400)) {
+            return Ok(None);
+        }
+        let r = update::cerca(&self.api, env!("CARGO_PKG_VERSION"))?;
+        self.archivio.metti_valore("aggiornato_controllo", "", if r.is_none() { ora } else { 0 })?;
+        Ok(r)
+    }
+    /// Scarica l'installer e ne controlla l'impronta
+    pub fn scarica_aggiornamento(&self) -> Res<PathBuf> {
+        let u = update::cerca(&self.api, env!("CARGO_PKG_VERSION"))?.ok_or("Il programma è già aggiornato.")?;
+        let ultimo = std::cell::Cell::new(0);
+        update::scarica(&self.api, &u, &self.cartella.join("aggiornamento"), |n| {
+            if n - ultimo.get() > 100_000 || n == u.peso {
+                ultimo.set(n);
+                self.voce.emetti("scaricamento", json!({ "fatti": n, "totale": u.peso }));
+            }
+        })
+    }
+    /// All'avvio: toglie l'installer già usato e dice se la versione è cambiata dall'ultima volta
+    pub fn appena_aggiornato(&self) -> bool {
+        update::pulisci(&self.cartella.join("aggiornamento"));
+        let ora = env!("CARGO_PKG_VERSION");
+        let prima = self.archivio.valore("versione").map(|v| v.0).unwrap_or_default();
+        if prima != ora {
+            let _ = self.archivio.metti_valore("versione", ora, tempo::adesso());
+        }
+        !prima.is_empty() && update::versione(ora) > update::versione(&prima)
     }
 
     // ---- riepilogo ----

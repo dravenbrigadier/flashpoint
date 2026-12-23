@@ -1,5 +1,10 @@
 # Novità
 
+## 0.3.0 (23 dicembre 2026)
+
+- **Aggiornamento automatico**: Flashpoint cerca le nuove versioni su GitHub una volta al giorno e le segnala in alto. Con un clic scarica il file, ne controlla l'impronta SHA-256, si aggiorna e si riapre.
+- In *Le tue scelte*, *Programma*, si può controllare subito o spegnere la ricerca.
+
 ## 0.2.0 (23 dicembre 2026)
 
 - **Prima pagina più ariosa**: l'apertura in grande, poche notizie intere ai lati, tre riquadri in basso. Il resto è in *Elenco* e *Mostra tutte*.
