@@ -1,0 +1,20 @@
+Piemonte
+Valle d'Aosta
+Liguria
+Lombardia
+Trentino-Alto Adige
+Veneto
+Friuli-Venezia Giulia
+Emilia-Romagna
+Marche
+Toscana
+Umbria
+Lazio
+Campania
+Abruzzo
+Molise
+Puglia
+Basilicata
+Calabria
+Sicilia
+Sardegna

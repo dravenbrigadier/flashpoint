@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Flashpoint</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="testata">
+  <h1>Flashpoint</h1>
+  <nav id="temi" aria-label="Argomenti"></nav>
+  <div class="stato"><span id="quando" role="status"></span>
+    <button id="aggiorna" class="icona" title="Cerca subito le ultime notizie" aria-label="Aggiorna"><svg viewBox="0 0 20 20"><path d="M16.5 10a6.5 6.5 0 1 1-2-4.7M16.5 2.5v3.6h-3.6"/></svg></button></div>
+  <label class="cerca"><svg viewBox="0 0 20 20"><circle cx="8.7" cy="8.7" r="5.4"/><path d="m12.8 12.8 4.2 4.2"/></svg><input id="cerca" type="search" placeholder="Cerca" aria-label="Cerca nelle notizie" spellcheck="false"></label>
+  <button id="scelte" class="icona" title="Le tue scelte" aria-label="Le tue scelte"><svg viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button>
+  <button id="riepilogo" class="pieno">Riepilogo<span> di oggi</span></button>
+</header>
+<main>
+  <section id="apertura" aria-label="In primo piano"><div class="pila"></div><button class="altre" data-altre="elenco">Tutte le notizie</button></section>
+  <section id="centro" aria-label="Mappa e notizie">
+    <div id="barra"><div class="scambio" role="group" aria-label="Vista"><button data-vista="mappa">Mappa</button><button data-vista="elenco">Elenco</button></div>
+      <div id="filtro"></div>
+      <div id="strati" role="group" aria-label="Sulla mappa"><button data-strato="terremoti"><i class="segno terremoto"></i>Terremoti</button><button data-strato="allerte"><i class="segno allerta"></i>Allerte</button></div></div>
+    <div id="riquadro"><canvas id="mappa" role="img" aria-label="Mappa delle notizie"></canvas><div id="etichetta" hidden></div></div>
+    <div id="elenco"></div>
+  </section>
+  <section id="ultime" aria-label="Ultime notizie"><h2 id="titolo-ultime">Ultime</h2><div class="pila"></div><button class="altre" data-altre="ultime">Mostra tutte</button></section>
+</main>
+<footer id="piede"></footer>
+<aside id="scheda" hidden aria-label="Notizia"></aside>
+<div id="velo" hidden></div>
+<div id="avviso" role="alert" hidden></div>
+<script src="backend.js"></script>
+<script src="mappa.js"></script>
+<script src="pannelli.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

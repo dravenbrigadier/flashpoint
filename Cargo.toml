@@ -1,0 +1,40 @@
+[package]
+name = "flashpoint"
+version = "0.2.0"
+description = "Flashpoint - le notizie dall'Italia e dal mondo"
+authors = ["Stefano Alessandri"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.92"
+
+[lib]
+name = "flashpoint"
+path = "src/lib.rs"
+
+[[bin]]
+name = "Flashpoint"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# "custom-protocol": anche un semplice `cargo build --release` incorpora l'interfaccia.
+tauri = { version = "2", features = ["custom-protocol"] }
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+quick-xml = "0.43"
+encoding_rs = "0.8"
+chrono = "0.4"
+rusqlite = { version = "0.44", features = ["bundled"] }
+sha2 = "0.11"
+# native-tls: su Windows usa la cifratura e i certificati del sistema
+ureq = { version = "3.6", default-features = false, features = ["native-tls", "gzip"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
