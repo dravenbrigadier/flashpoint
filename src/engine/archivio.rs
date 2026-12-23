@@ -33,6 +33,18 @@ pub struct StatoFonte {
     pub articoli: i64,
 }
 
+/// Che cosa ha deciso l'IA su una notizia per una sentinella
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Giudizio {
+    pub sentinella: String,
+    pub articolo: String,
+    pub si: bool,
+    pub motivo: String,
+    /// Quante versioni aveva la notizia quando è stata letta; il massimo se ha deciso l'utente
+    pub n: i64,
+    pub quando: i64,
+}
+
 pub struct Archivio(Mutex<Connection>);
 
 fn e(x: rusqlite::Error) -> String {
@@ -49,6 +61,7 @@ impl Archivio {
              CREATE TABLE IF NOT EXISTS fonti(id TEXT PRIMARY KEY, etag TEXT, modificato TEXT, ok INTEGER, errore TEXT, quando INTEGER, articoli INTEGER);
              CREATE TABLE IF NOT EXISTS valori(chiave TEXT PRIMARY KEY, valore TEXT, quando INTEGER);
              CREATE TABLE IF NOT EXISTS riepiloghi(giorno TEXT PRIMARY KEY, contenuto TEXT);
+             CREATE TABLE IF NOT EXISTS giudizi(sentinella TEXT, articolo TEXT, si INTEGER, motivo TEXT, n INTEGER, quando INTEGER, PRIMARY KEY(sentinella, articolo));
              CREATE TABLE IF NOT EXISTS lette(id TEXT PRIMARY KEY, quando INTEGER);",
         )
         .map_err(e)?;
@@ -113,6 +126,7 @@ impl Archivio {
         let c = self.0.lock().unwrap();
         c.execute("DELETE FROM articoli WHERE data<?1", [ora - 14 * 86400]).map_err(e)?;
         c.execute("DELETE FROM lette WHERE quando<?1", [ora - 14 * 86400]).map_err(e)?;
+        c.execute("DELETE FROM giudizi WHERE quando<?1", [ora - 14 * 86400]).map_err(e)?;
         c.execute("DELETE FROM valori WHERE chiave LIKE 'ia:%' AND quando<?1", [ora - 14 * 86400]).map(|_| ()).map_err(e)
     }
 
@@ -133,6 +147,21 @@ impl Archivio {
         let c = self.0.lock().unwrap();
         let Ok(mut s) = c.prepare_cached("SELECT id,ok,errore,quando,articoli FROM fonti") else { return Default::default() };
         let r = s.query_map([], |r| Ok((r.get(0)?, StatoFonte { ok: r.get::<_, i64>(1)? == 1, errore: r.get(2)?, quando: r.get(3)?, articoli: r.get(4)? })));
+        r.map(|r| r.flatten().collect()).unwrap_or_default()
+    }
+
+    pub fn metti_giudizi(&self, v: &[Giudizio]) -> Res<()> {
+        let mut c = self.0.lock().unwrap();
+        let t = c.transaction().map_err(e)?;
+        for g in v {
+            t.prepare_cached("INSERT OR REPLACE INTO giudizi VALUES(?1,?2,?3,?4,?5,?6)").and_then(|mut s| s.execute(params![g.sentinella, g.articolo, g.si, g.motivo, g.n, g.quando])).map_err(e)?;
+        }
+        t.commit().map_err(e)
+    }
+    pub fn giudizi(&self) -> Vec<Giudizio> {
+        let c = self.0.lock().unwrap();
+        let Ok(mut s) = c.prepare_cached("SELECT sentinella,articolo,si,motivo,n,quando FROM giudizi") else { return vec![] };
+        let r = s.query_map([], |r| Ok(Giudizio { sentinella: r.get(0)?, articolo: r.get(1)?, si: r.get(2)?, motivo: r.get(3)?, n: r.get(4)?, quando: r.get(5)? }));
         r.map(|r| r.flatten().collect()).unwrap_or_default()
     }
 

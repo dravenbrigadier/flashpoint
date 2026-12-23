@@ -12,7 +12,7 @@ pub struct Versione {
     pub data: i64,
     pub lingua: String,
 }
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 pub struct Storia {
     pub id: String,
     pub titolo: String,
@@ -33,6 +33,8 @@ pub struct Storia {
     pub calda: bool,
     pub seguita: bool,
     pub letta: bool,
+    /// Sentinelle che l'hanno riconosciuta
+    pub sentinelle: Vec<super::ragiona::Segnale>,
     pub versioni: Vec<Versione>,
 }
 
@@ -329,6 +331,7 @@ pub fn costruisci(v: &[Articolo], ora: i64, g: &Gusti) -> Vec<Storia> {
                 seguita,
                 letta: a.iter().any(|x| g.lette.contains(&x.id)),
                 versioni,
+                sentinelle: vec![],
             })
         })
         .collect();

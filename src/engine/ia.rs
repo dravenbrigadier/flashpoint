@@ -23,6 +23,8 @@ pub struct Servizio {
     pub modello: String,
     pub modelli: Vec<String>,
     pub formato: Formato,
+    /// Quanti token legge insieme; 0 se il servizio non lo dice
+    pub contesto: u64,
     /// Per esempio "Il modello è a riposo"
     pub nota: String,
     #[serde(skip)]
@@ -232,7 +234,9 @@ fn prova(base: &str, forzato: Option<Formato>, chiave: &str, modello: &str, svel
     } else {
         String::new()
     };
-    Ok(Servizio { nome: nome.into(), url: base.into(), modello: scelto, modelli, formato: f, nota, chiave: chiave.into(), libero: forzato.is_none() })
+    let riga = righe.iter().find(|m| m["id"] == scelto.as_str()).cloned().unwrap_or_default();
+    let contesto = [&riga["meta"]["n_ctx"], &riga["context_length"], &riga["max_model_len"], &riga["max_context_length"], &salute["max_context"]].iter().find_map(|x| x.as_u64()).unwrap_or(0);
+    Ok(Servizio { nome: nome.into(), url: base.into(), modello: scelto, modelli, formato: f, contesto, nota, chiave: chiave.into(), libero: forzato.is_none() })
 }
 fn estraneo(base: &str) -> Guasto {
     guasto(base, "Qui risponde un programma, ma non è un'IA che Flashpoint sa usare.", "Servono gli endpoint di OpenAI (/v1/chat/completions) o di Anthropic (/v1/messages).")
@@ -294,6 +298,12 @@ pub fn trova_tra(u: &[String]) -> Vec<Trovato> {
     let mut viste = vec![];
     // Lo stesso servizio può rispondere su IPv4 e IPv6
     v.into_iter().map(|x| x.1).filter(|t| { let p = t.url.rsplit(':').next().unwrap_or("").to_string(); let nuovo = !viste.contains(&p); viste.push(p); nuovo }).collect()
+}
+
+/// Quanti caratteri di notizie si possono dare in una volta, lasciando posto alla risposta.
+/// Se il servizio non dice la sua misura si resta bassi: un testo troppo lungo verrebbe tagliato senza avviso.
+pub fn spazio(s: &Servizio) -> usize {
+    if s.contesto == 0 { 8000 } else { (s.contesto.saturating_sub(2500) as usize * 3).clamp(5000, 42_000) }
 }
 
 pub fn chiedi(s: &Servizio, sistema: &str, domanda: &str, max: u32) -> Res<String> {

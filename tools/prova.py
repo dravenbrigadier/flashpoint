@@ -117,7 +117,20 @@ def servi(d, porta):
         def do_POST(s):
             q=json.loads(s.rfile.read(int(s.headers["Content-Length"]))); t=q["messages"][-1]["content"]
             if "chat_template_kwargs" in q: return s.send_error(400)   # servizio che non conosce l'opzione
-            if t.startswith("1."): r="\n".join(f"{l.split('.')[0]}. [tradotto] {l.split('. ',1)[1]}" for l in t.strip().split("\n"))
+            sis=q["messages"][0]["content"]
+            if "Prepari la ricerca" in sis:
+                d=t.split("Domanda:")[-1].strip(); w=[x.strip("?.,:") for x in d.split() if len(x)>4 and x.lower() not in ("quali","questa","settimana","successo","notizie","giorni","italia","oggi?","sappiamo")]
+                r="Ecco il piano:\n```json\n"+json.dumps({"domanda":d,"concetti":[] if "oggi" in d else [w or ["x"]],"dal":None,"al":None},ensure_ascii=False)+"\n```"
+            elif "notizie numerate" in sis:
+                import re
+                v=re.findall(r"^\[(\d+)\] ([^,]+), [^:]*:\d\d: ([^\n.]+)",t,re.M)
+                r="NON TROVATO" if "marziani" in t else " ".join(f"{x[2]} [{x[0]}]." for x in v[:3])+"\n"+(f"Secondo il commissario Zanardelli i danni superano i 987 milioni [{v[0][0]}]. " if v else "")+"La situazione resta incerta."
+            elif "Riconosci le notizie" in sis:
+                r="\n".join(l.split(".")[0]+" A" for l in t.split("Notizie:")[1].strip().split("\n") if any(k in l.lower() for k in ("ransomware","router","phishing"))) or "NESSUNA"
+            elif "Decidi se una notizia" in sis: r="NO: riguarda i browser" if "browser" in t.lower() else "SI: parla di un attacco o di una falla che riguarda chi vive in Italia"
+            elif "Confronti come testate" in sis:
+                r=json.dumps({"comune":[{"testo":"La scossa è di magnitudo 2.4","fonti":[1,2,3]}],"solo":[{"testo":"L'epicentro è a Pozzuoli","fonti":[2]},{"testo":"I morti sono 12","fonti":[1]}],"contrasti":[{"su":"Dove","versioni":[{"dice":"ai Campi Flegrei","fonti":[1]},{"dice":"a Pozzuoli","fonti":[2,3]}]}]},ensure_ascii=False)
+            elif t.startswith("1."): r="\n".join(f"{l.split('.')[0]}. [tradotto] {l.split('. ',1)[1]}" for l in t.strip().split("\n"))
             else: r="<think>ragiono</think>Testo di prova scritto dal finto servizio di IA: riprende la notizia in poche frasi, senza aggiungere nulla che non sia nelle fonti. Serve solo a controllare come si legge nella pagina."
             s.ok({"choices":[{"message":{"content":r}}]})
     ThreadingHTTPServer(("127.0.0.1", porta), H).serve_forever()

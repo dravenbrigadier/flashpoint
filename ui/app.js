@@ -8,12 +8,12 @@ const testate = n => n === 1 ? 'una testata' : n + ' testate'
 const dove = s => s.luogo || s.regione || TEMI[s.tema]
 function meta(s, conOra = true) {
   const f = s.testate === 1 ? s.versioni[0].testata : s.testate + ' fonti'
-  return el('div', { class: 'meta' }, s.seguita && tema !== 'perme' ? el('span', { class: 'seguita' }, 'Seguita. ') : null, [dove(s), f, conOra && fa(s.data)].filter(Boolean).join(', '))
+  return el('div', { class: 'meta' }, s.seguita && tema !== 'perme' ? el('span', { class: 'seguita' }, s.sentinelle.length ? 'Sentinella. ' : 'Seguita. ') : null, [dove(s), f, conOra && fa(s.data)].filter(Boolean).join(', '))
 }
 function storia(s, tipo = '') {
   return el('button', { class: `storia ${tipo} ${s.letta ? 'letta' : ''}`, 'data-id': s.id, onclick: () => Pannelli.scheda(s) },
     s.calda && tipo === 'prima' ? el('div', { class: 'calda' }, 'In evoluzione da ' + durata(s.inizio)) : null,
-    el('h3', null, s.calda && tipo !== 'prima' ? el('i', { class: 'calda', title: 'In evoluzione' }) : null, s.titolo), s.sommario && tipo !== 'corta' ? el('p', null, s.sommario) : null, meta(s))
+    el('h3', null, s.calda && tipo !== 'prima' ? el('i', { class: 'calda', title: 'In evoluzione' }) : null, s.titolo), s.sommario && tipo !== 'corta' ? el('p', null, s.sommario) : null, tema === 'perme' && s.sentinelle.length ? el('div', { class: 'perche' }, s.sentinelle[0].motivo || s.sentinelle[0].testo) : null, meta(s))
 }
 function durata(t) { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 60 ? m + ' minuti' : m < 90 ? "un'ora" : Math.round(m / 60) + ' ore' }
 
@@ -29,9 +29,13 @@ function mostra() {
   const spenti = S.opzioni.temi_spenti
   document.documentElement.style.setProperty('--c', S.opzioni.testo === 'grande' ? 1.14 : 1)
   if (spenti.includes(tema)) tema = 'tutto'
-  $('#temi').replaceChildren(...[['tutto', 'Tutto'], ['perme', 'Per me'], ...Object.entries(TEMI).filter(([k]) => !spenti.includes(k))].map(([k, n]) =>
+  const nuove = S.storie.filter(s => s.sentinelle.length && !s.letta).length
+  $('#temi').replaceChildren(...[['tutto', 'Tutto'], ['perme', nuove ? `Per me (${nuove})` : 'Per me'], ...Object.entries(TEMI).filter(([k]) => !spenti.includes(k))].map(([k, n]) =>
     el('button', { 'aria-pressed': String(tema === k), onclick: () => { tema = k; regione = k === 'mondo' ? '' : regione; mostra(); tutteUltime = false } }, n)))
   stato()
+  // Con l'IA collegata la stessa casella serve anche a chiedere
+  const ch = $('#chiedi'); ch.hidden = !S.ia || parola.length < 3; $('#cerca').placeholder = S.ia ? 'Cerca o chiedi' : 'Cerca'
+  if (!ch.hidden) ch.replaceChildren('Chiedi all’IA: ', el('span', null, `“${parola}”`))
   const v = filtrate(), vista = vistaDi(tema), mondo = tema === 'mondo'
   $('#centro').className = vista + (mondo ? ' mondo' : '')
   $$('[data-vista]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.vista === vista)); b.disabled = !!parola })
@@ -79,8 +83,9 @@ function adatta(pila) {
 }
 function vuoto() {
   if (S.in_corso && !S.storie.length) return el('div', { class: 'niente' }, el('h3', null, 'Raccolgo le prime notizie'), el('p', null, 'La prima volta serve circa un minuto. Compariranno qui man mano che le fonti rispondono.'))
-  if (tema === 'perme' && !S.opzioni.regioni.length && !S.opzioni.parole.length) return el('div', { class: 'niente' }, el('h3', null, 'Qui trovi solo quello che segui'), el('p', null, 'Scegli le regioni e le parole che ti interessano: le notizie che le riguardano arrivano qui e salgono in prima pagina.'), el('button', { class: 'pieno', onclick: () => Pannelli.scelte('interessi') }, 'Scegli cosa seguire'))
+  if (tema === 'perme' && !S.opzioni.regioni.length && !S.opzioni.parole.length && !S.opzioni.sentinelle.length) return el('div', { class: 'niente' }, el('h3', null, 'Qui trovi solo quello che segui'), el('p', null, 'Scegli le regioni e le parole che ti interessano, o descrivi un argomento all’IA locale: le notizie giuste arrivano qui e salgono in prima pagina.'), el('button', { class: 'pieno', onclick: () => Pannelli.scelte('interessi') }, 'Scegli cosa seguire'))
   if (!S.storie.length) return el('div', { class: 'niente' }, el('h3', null, 'Nessuna notizia'), el('p', null, 'Nessuna fonte ha risposto. Controlla la connessione a Internet, poi riprova.'), el('button', { class: 'pieno', onclick: aggiorna }, 'Riprova'))
+  if (tema === 'perme' && !parola && !regione) return el('div', { class: 'niente' }, el('h3', null, 'Ancora niente per te'), el('p', null, S.sentinelle_lette?.[1] ? 'L’IA sta leggendo le notizie per le tue sentinelle.' : 'Nelle ultime 48 ore nessuna notizia riguarda quello che segui.'))
   return el('div', { class: 'niente' }, el('h3', null, 'Nessuna notizia con questi filtri'), el('p', null, parola ? `Nelle ultime 48 ore nessuno ha scritto di “${parola}”.` : 'Prova con un altro argomento o torna a tutte le regioni.'))
 }
 function svg(d) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('aria-hidden', 'true'); s.style.width = '14px'; p.setAttribute('d', d); s.append(p); return s }
@@ -153,12 +158,13 @@ function stato() {
   ia.hidden = !S.opzioni.ia || (!S.ia && !S.opzioni.ia_url); ia.className = v.tipo
   ia.title = v.titolo + '. ' + v.righe.filter(Boolean)[0]; ia.setAttribute('aria-label', 'IA locale: ' + ia.title)
   q.title = S.aggiornato ? 'Ultimo aggiornamento: ' + fa(S.aggiornato) : ''
+  b.title = 'Cerca subito le ultime notizie' + (S.aggiornato ? '. Ultimo aggiornamento: ' + fa(S.aggiornato) : '')
 }
 let avanz = null, carico = false, ancora = false
 async function carica() {
   if (carico) { ancora = true; return }
   carico = true
-  try { S = await chiama('stato'); if (!S.in_corso) avanz = null; mostra() } catch (e) { avviso(e) }
+  try { S = await chiama('stato'); if (!S.in_corso) avanz = null; mostra(); Pannelli.passoSentinelle() } catch (e) { avviso(e) }
   carico = false
   if (ancora) { ancora = false; carica() }
 }
@@ -169,6 +175,9 @@ $('#aggiorna').onclick = aggiorna
 $('#scelte').onclick = () => Pannelli.scelte()
 $('#ia').onclick = () => Pannelli.scelte('ia')
 $('#riepilogo').onclick = () => Pannelli.riepilogo()
+$('#chiedi').onclick = () => chiediIa()
+$('#cerca').onkeydown = e => { if (e.key === 'Enter' && S?.ia && !e.isComposing) { e.preventDefault(); chiediIa() } }
+function chiediIa() { const t = $('#cerca').value.trim(); clearTimeout($('#cerca').t); $('#cerca').value = parola = ''; mostra(); Pannelli.domande(t.length >= 3 ? t : '') }
 $('#cerca').oninput = e => { clearTimeout(e.target.t); e.target.t = setTimeout(() => { parola = e.target.value.trim(); mostra() }, 160) }
 $$('[data-vista]').forEach(b => b.onclick = () => { viste[tema] = b.dataset.vista; mostra() })
 $$('[data-strato]').forEach(b => b.onclick = () => { const k = b.dataset.strato; strati[k] = !strati[k]; try { localStorage.strati = JSON.stringify(strati) } catch { } mostra() })
@@ -185,6 +194,8 @@ addEventListener('keydown', e => {
 })
 ascolta('stato', carica)
 ascolta('avanzamento', v => { avanz = v; if (S) { S.in_corso = true; stato() } })
+ascolta('domanda', t => Pannelli.passoDomanda(t))
+ascolta('sentinelle', v => { if (S) { S.sentinelle_lette = [v.fatte, v.totale]; Pannelli.passoSentinelle() } })
 ascolta('riepilogo', t => { const p = $('#passo'); if (p) p.textContent = t + '.' })
 ascolta('scaricamento', v => { const i = $('.barra i'); if (i) i.style.width = v.fatti / v.totale * 100 + '%'; const p = $('#passo-agg'); if (p) p.textContent = v.fatti >= v.totale ? 'Controllo il file.' : `Scaricati ${num(v.fatti / 1048576, 1)} MB su ${num(v.totale / 1048576, 1)}.` })
 ascolta('riepilogo_pronto', () => avviso('Il riepilogo di oggi è pronto.'))

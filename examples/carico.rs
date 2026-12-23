@@ -14,4 +14,7 @@ fn main() {
     let _ = testo::radici("x");
     let g = storie::raggruppa(&v);
     println!("{n} articoli, {} storie, {:?}", g.len(), t.elapsed());
+    let t = std::time::Instant::now();
+    let c: Vec<Vec<String>> = [["hacker", "truffa", "password"], ["ospedale", "medici", "ricerca"]].iter().map(|x| x.iter().map(|s| s.to_string()).collect()).collect();
+    println!("domanda: {} pertinenti in {:?}", flashpoint::engine::ragiona::pertinenti(&v, &c, 9_000_000).len(), t.elapsed());
 }

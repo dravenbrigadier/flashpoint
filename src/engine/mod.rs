@@ -5,6 +5,7 @@ pub mod feed;
 pub mod ia;
 pub mod luoghi;
 pub mod porte;
+pub mod ragiona;
 pub mod rete;
 pub mod riepilogo;
 pub mod storie;
@@ -18,6 +19,7 @@ use rete::{Esito, Marca, Rete};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Mutex, RwLock};
@@ -65,6 +67,7 @@ pub struct Opzioni {
     /// Vuoto = lo capisce da solo; "openai" o "anthropic"
     pub ia_formato: String,
     pub traduci: bool,
+    pub sentinelle: Vec<ragiona::Sentinella>,
     /// Ora del riepilogo automatico; 24 = mai
     pub ora_riepilogo: u32,
     /// Cerca da solo le nuove versioni del programma
@@ -74,7 +77,7 @@ pub struct Opzioni {
 }
 impl Default for Opzioni {
     fn default() -> Self {
-        Opzioni { temi_spenti: vec![], fonti_spente: vec![], fonti_mie: vec![], regioni: vec![], parole: vec![], escluse: vec![], minuti: 10, ia: true, ia_url: String::new(), ia_modello: String::new(), ia_chiave: String::new(), ia_formato: String::new(), traduci: true, ora_riepilogo: 20, aggiornamenti: true, testo: "normale".into() }
+        Opzioni { temi_spenti: vec![], fonti_spente: vec![], fonti_mie: vec![], regioni: vec![], parole: vec![], escluse: vec![], minuti: 10, ia: true, ia_url: String::new(), ia_modello: String::new(), ia_chiave: String::new(), ia_formato: String::new(), traduci: true, sentinelle: vec![], ora_riepilogo: 20, aggiornamenti: true, testo: "normale".into() }
     }
 }
 
@@ -91,6 +94,13 @@ pub struct Motore {
     ia_provata: AtomicI64,
     /// Un tentativo di collegamento alla volta: vale l'ultimo
     ia_giro: Mutex<()>,
+    /// Risposte che l'utente sta aspettando dall'IA
+    parlo: AtomicUsize,
+    sorveglio: AtomicBool,
+    /// Notizie lette dalle sentinelle, sul totale di questo giro
+    letti: Mutex<(usize, usize)>,
+    lettura_guasta: Mutex<String>,
+    giudizi: RwLock<HashMap<(String, String), archivio::Giudizio>>,
     in_corso: AtomicBool,
     traduco: AtomicBool,
     /// Un riepilogo alla volta
@@ -123,8 +133,9 @@ impl Motore {
         let archivio = Archivio::apri(&cartella.join("notizie.db"))?;
         let opzioni = archivio.valore("opzioni").and_then(|v| serde_json::from_str(&v.0).ok()).unwrap_or_default();
         let api = prova.as_ref().map(|p| format!("{p}/gh")).unwrap_or_else(|| update::API.into());
-        let m = Motore { voce, cartella, archivio, rete: Rete::nuova(prova), api, opzioni: RwLock::new(opzioni), storie: RwLock::new(vec![]), ia: RwLock::new(None), ia_guasto: RwLock::new(None), ia_provata: AtomicI64::new(0), ia_giro: Mutex::new(()), in_corso: AtomicBool::new(false), traduco: AtomicBool::new(false), scrivo: Mutex::new(()), aggiornato: Mutex::new(0) };
+        let m = Motore { voce, cartella, archivio, rete: Rete::nuova(prova), api, opzioni: RwLock::new(opzioni), storie: RwLock::new(vec![]), ia: RwLock::new(None), ia_guasto: RwLock::new(None), ia_provata: AtomicI64::new(0), ia_giro: Mutex::new(()), parlo: AtomicUsize::new(0), sorveglio: AtomicBool::new(false), letti: Mutex::new((0, 0)), lettura_guasta: Mutex::new(String::new()), giudizi: RwLock::new(HashMap::new()), in_corso: AtomicBool::new(false), traduco: AtomicBool::new(false), scrivo: Mutex::new(()), aggiornato: Mutex::new(0) };
         *m.aggiornato.lock().unwrap() = m.archivio.valore("aggiornato").map(|v| v.1).unwrap_or(0);
+        *m.giudizi.write().unwrap() = m.archivio.giudizi().into_iter().map(|g| ((g.sentinella.clone(), g.articolo.clone()), g)).collect();
         m.ricalcola()?;
         Ok(m)
     }
@@ -140,6 +151,13 @@ impl Motore {
         for l in [&mut o.parole, &mut o.escluse] {
             *l = l.iter().map(|p| p.trim().to_string()).filter(|p| p.chars().count() >= 2).collect();
             l.dedup();
+        }
+        o.sentinelle.iter_mut().for_each(|s| s.testo = s.testo.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(240).collect());
+        o.sentinelle.retain(|s| s.testo.chars().count() > 3);
+        o.sentinelle.truncate(ragiona::MAX_SENTINELLE);
+        if !o.sentinelle.is_empty() && o.sentinelle != self.opzioni().sentinelle && o.ia && self.ia().is_some() {
+            // La lettura parte subito dopo: intanto la pagina lo dice
+            *self.letti.lock().unwrap() = (0, self.storie.read().unwrap().len());
         }
         self.archivio.metti_valore("opzioni", &serde_json::to_string(&o).map_err(|e| e.to_string())?, tempo::adesso())?;
         *self.opzioni.write().unwrap() = o;
@@ -163,7 +181,9 @@ impl Motore {
         Ok(self.archivio.articoli(da, a)?.into_iter().filter(|x| !o.temi_spenti.contains(&x.tema) && !o.fonti_spente.contains(&x.fonte)).collect())
     }
     pub fn storie_di(&self, v: &[Articolo], ora: i64) -> Vec<Storia> {
-        self.gusti(|g| storie::costruisci(v, ora, g))
+        let mut s = self.gusti(|g| storie::costruisci(v, ora, g));
+        self.segna(&mut s);
+        s
     }
     pub fn ricalcola(&self) -> Res<()> {
         let ora = tempo::adesso();
@@ -204,6 +224,8 @@ impl Motore {
             "fonti": fonti,
             "ia": *self.ia.read().unwrap(),
             "ia_guasto": *self.ia_guasto.read().unwrap(),
+            "sentinelle_lette": *self.letti.lock().unwrap(),
+            "sentinelle_errore": *self.lettura_guasta.lock().unwrap(),
             "ia_provata": self.ia_provata.load(SeqCst),
             "terremoti": self.dato::<Vec<dati::Terremoto>>("terremoti"),
             "allerte": self.dato::<dati::Allerte>("allerte"),
@@ -375,7 +397,7 @@ impl Motore {
         let s = self.storia(id)?;
         let art = self.archivio.articoli(s.inizio - 1, s.data + 1)?;
         let v: Vec<Value> = s.versioni.iter().filter_map(|v| art.iter().find(|a| a.id == v.id)).map(|a| json!({ "id": a.id, "testata": a.testata, "titolo": a.titolo, "sommario": testo::senza_coda(&a.sommario), "data": a.data, "lingua": a.lingua })).collect();
-        Ok(json!({ "versioni": v, "riassunto": self.archivio.valore(&chiave_ia(&s)).map(|x| x.0) }))
+        Ok(json!({ "versioni": v, "riassunto": self.archivio.valore(&chiave_ia(&s)).map(|x| x.0), "confronto": self.confronto_pronto(&s) }))
     }
 
     // ---- IA locale ----
@@ -431,12 +453,7 @@ impl Motore {
         }
         let sv = self.ia().ok_or_else(|| self.senza_ia())?;
         let art = self.archivio.articoli(s.inizio - 1, s.data + 1)?;
-        let t = ia::riassumi(&sv, &s, &self.testi(&s, &art)).inspect_err(|_| {
-            // Così lo stato mostrato dice subito se il servizio si è spento
-            if self.cerca_ia() {
-                self.voce.emetti("stato", json!(null));
-            }
-        })?;
+        let t = ia::riassumi(&sv, &s, &self.testi(&s, &art)).inspect_err(|_| self.ricontrolla())?;
         self.archivio.metti_valore(&k, &t, tempo::adesso())?;
         Ok(t)
     }
@@ -451,6 +468,7 @@ impl Motore {
         let mut n = 0;
         let r = (|| {
             for g in da_fare.chunks(8) {
+                self.cedi();
                 for (id, t) in ia::traduci(&sv, g)? {
                     self.archivio.traduci(&id, &t)?;
                     n += 1;

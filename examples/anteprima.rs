@@ -18,7 +18,7 @@ fn main() {
         let t = std::time::Instant::now();
         println!("raccolta: {:?} in {:?}", k.aggiorna(), t.elapsed());
         println!("ia: {:?}, tradotti: {:?}", k.cerca_ia(), k.traduci());
-        loop { std::thread::sleep(std::time::Duration::from_secs(5)); k.ritenta_ia(); }
+        loop { std::thread::sleep(std::time::Duration::from_secs(5)); k.ritenta_ia(); let _ = k.sorveglia(); }
     });
     for s in l.incoming().flatten() {
         let m = m.clone();
@@ -57,6 +57,9 @@ fn servi(m: &Motore, mut s: std::net::TcpStream) {
             "appena_aggiornato" => Ok(json!(m.appena_aggiornato())),
             "installa_aggiornamento" => m.scarica_aggiornamento().map(|p| json!(p)),
             "cerca_ia" => { m.cerca_ia(); Ok(m.stato()) }
+            "domanda" => m.domanda(&t("domanda"), &serde_json::from_value::<Vec<flashpoint::engine::ragiona::Battuta>>(v["prima"].clone()).unwrap_or_default()).map(|r| json!(r)),
+            "confronta" => m.confronta(&t("id")),
+            "non_c_entra" => m.non_c_entra(&t("id"), &t("testo")).map(|_| m.stato()),
             "trova_ia" => Ok(json!(flashpoint::engine::ia::trova())),
             "prova_ia" => m.prova_ia(),
             "riepilogo" => m.riepilogo(&t("giorno"), v["rifai"] == true).map(|r| json!({ "riepilogo": r, "giorni": m.giorni() })),

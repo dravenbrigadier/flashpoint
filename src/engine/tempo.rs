@@ -5,6 +5,18 @@ pub fn adesso() -> i64 {
     Utc::now().timestamp()
 }
 
+/// "mercoledì 23 dicembre 2026, ore 13:05"
+pub fn per_esteso(t: i64) -> String {
+    use chrono::{Datelike, Timelike};
+    const G: [&str; 7] = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"];
+    const M: [&str; 12] = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+    let Some(d) = Local.timestamp_opt(t, 0).single() else { return String::new() };
+    format!("{} {} {} {}, ore {}:{:02}", G[d.weekday().num_days_from_monday() as usize], d.day(), M[d.month0() as usize], d.year(), d.hour(), d.minute())
+}
+pub fn ora_minuti(t: i64) -> String {
+    Local.timestamp_opt(t, 0).single().map(|d| d.format("%H:%M").to_string()).unwrap_or_default()
+}
+
 fn mese(s: &str) -> Option<u32> {
     let k: String = s.chars().take(3).collect::<String>().to_lowercase();
     Some(match k.as_str() {

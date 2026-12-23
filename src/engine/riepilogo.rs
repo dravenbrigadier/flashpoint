@@ -31,6 +31,9 @@ pub struct Riepilogo {
     pub testate: usize,
     pub principali: Vec<Voce>,
     pub sezioni: Vec<Sezione>,
+    /// Per ogni sentinella, le notizie che ha segnalato
+    #[serde(default)]
+    pub sentinelle: Vec<Sezione>,
 }
 
 fn voce(s: &Storia) -> Voce {
@@ -63,6 +66,10 @@ pub fn crea(m: &Motore, giorno: &str, passo: impl Fn(&str)) -> Res<Riepilogo> {
         if !voci.is_empty() {
             r.sezioni.push(Sezione { tema: t.into(), voci });
         }
+    }
+    for t in storie.iter().flat_map(|s| s.sentinelle.iter().map(|x| x.testo.clone())).fold(vec![], |mut v: Vec<String>, t| { if !v.contains(&t) { v.push(t) } v }) {
+        let voci = storie.iter().filter(|s| s.sentinelle.iter().any(|x| x.testo == t)).take(6).map(voce).collect();
+        r.sentinelle.push(Sezione { tema: t, voci });
     }
     if let Some(sv) = m.ia() {
         passo("L'IA locale legge i titoli della giornata");

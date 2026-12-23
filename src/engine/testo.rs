@@ -148,6 +148,10 @@ pub fn semplice(s: &str) -> String {
 
 const VUOTE: &str = "alla allo alle agli dalla dallo dalle dagli della dello delle degli nella nello nelle negli sulla sullo sulle sugli una uno gli che chi cui non con per tra fra piu meno come dove quando ecco anche ancora dopo prima senza verso contro sotto sopra solo sono era erano stato stata stati state essere aveva hanno abbiamo suo sua suoi sue loro questo questa questi queste quello quella quelli quelle tutto tutta tutti tutte ogni altro altra altri altre nuovo nuova nuovi nuove video foto diretta ultime ultima notizie notizia news oggi ieri domani cosa perche chi ore ora anni anno giorni giorno fine poi gia due tre via fuori the and for with from that this after over says said will has have are was were his her their its into about more new who what why how not but amid than been they you out all can could would";
 
+/// Parola che da sola non dice nulla ("della", "ancora")
+pub fn vuota(p: &str) -> bool {
+    p.chars().count() < 2 || vuote().contains(p)
+}
 fn vuote() -> &'static HashSet<&'static str> {
     static V: OnceLock<HashSet<&'static str>> = OnceLock::new();
     V.get_or_init(|| VUOTE.split(' ').collect())
@@ -169,21 +173,24 @@ fn uniforma(s: &str) -> String {
     t.split(' ').map(|p| p.strip_suffix("enne").or_else(|| p.strip_suffix("enni")).filter(|x| x.len() == 2 && x.bytes().all(|b| b.is_ascii_digit())).unwrap_or(p)).collect::<Vec<_>>().join(" ")
 }
 
+/// Radice di una parola già semplificata
+pub fn radice(p: &str) -> String {
+    if p.bytes().all(|b| b.is_ascii_digit()) {
+        return p.to_string();
+    }
+    let t: String = p.chars().take(8).collect();
+    let r = t.trim_end_matches(['a', 'e', 'i', 'o', 's']);
+    // valico / valichi, albergo / alberghi
+    let r = if r.ends_with("ch") || r.ends_with("gh") { &r[..r.len() - 1] } else { r };
+    if r.len() >= 3 { r.to_string() } else { t }
+}
+
 /// Parole che distinguono una notizia, ridotte alla radice: "sequestrati" e "sequestrate" coincidono
 pub fn radici(s: &str) -> Vec<String> {
     let mut v: Vec<String> = uniforma(&semplice(s))
         .split(|c: char| !c.is_alphanumeric())
         .filter(|p| (p.len() > 2 || (p.len() == 2 && p.bytes().any(|b| b.is_ascii_digit()))) && !vuote().contains(p))
-        .map(|p| {
-            if p.bytes().all(|b| b.is_ascii_digit()) {
-                return p.to_string();
-            }
-            let t: String = p.chars().take(8).collect();
-            let r = t.trim_end_matches(['a', 'e', 'i', 'o', 's']);
-            // valico / valichi, albergo / alberghi
-            let r = if r.ends_with("ch") || r.ends_with("gh") { &r[..r.len() - 1] } else { r };
-            if r.len() >= 3 { r.to_string() } else { t }
-        })
+        .map(radice)
         .collect();
     v.sort();
     v.dedup();

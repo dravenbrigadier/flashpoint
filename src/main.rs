@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Ponte tra la finestra e il motore.
-use flashpoint::engine::{ia, tempo, update, Fonte, Motore, Opzioni, Res, Voce};
+use flashpoint::engine::{ia, ragiona, tempo, update, Fonte, Motore, Opzioni, Res, Voce};
 use serde_json::{json, Value};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -35,14 +35,22 @@ async fn metti_opzioni(m: M<'_>, opzioni: Opzioni) -> Res<Value> {
     let prima = m.opzioni();
     let ia = |o: &Opzioni| (o.ia, [&o.ia_url, &o.ia_modello, &o.ia_chiave, &o.ia_formato].map(|x| x.trim().to_string()));
     let ia_cambiata = ia(&prima) != ia(&opzioni);
-    fuori(&m, move |m| {
+    let sentinelle_nuove = prima.sentinelle != opzioni.sentinelle;
+    let mio = m.inner().clone();
+    let r = fuori(&m, move |m| {
         m.metti_opzioni(opzioni)?;
         if ia_cambiata {
             m.cerca_ia();
         }
         Ok(m.stato())
     })
-    .await?
+    .await?;
+    if sentinelle_nuove {
+        std::thread::spawn(move || {
+            let _ = mio.sorveglia();
+        });
+    }
+    r
 }
 #[tauri::command]
 async fn aggiungi_fonte(m: M<'_>, url: String, nome: String, tema: String, regione: String) -> Res<Fonte> {
@@ -63,6 +71,18 @@ async fn dettagli(m: M<'_>, id: String) -> Res<Value> {
 #[tauri::command]
 async fn riassumi(m: M<'_>, id: String) -> Res<String> {
     fuori(&m, move |m| m.riassumi(&id)).await?
+}
+#[tauri::command]
+async fn domanda(m: M<'_>, domanda: String, prima: Vec<ragiona::Battuta>) -> Res<ragiona::Risposta> {
+    fuori(&m, move |m| m.domanda(&domanda, &prima)).await?
+}
+#[tauri::command]
+async fn confronta(m: M<'_>, id: String) -> Res<Value> {
+    fuori(&m, move |m| m.confronta(&id)).await?
+}
+#[tauri::command]
+async fn non_c_entra(m: M<'_>, id: String, testo: String) -> Res<Value> {
+    fuori(&m, move |m| m.non_c_entra(&id, &testo).map(|_| m.stato())).await?
 }
 #[tauri::command]
 async fn cerca_ia(m: M<'_>) -> Res<Value> {
@@ -139,6 +159,7 @@ fn giro(m: Arc<Motore>, rx: std::sync::mpsc::Receiver<()>) {
             let t = m.clone();
             std::thread::spawn(move || {
                 let _ = t.traduci();
+                let _ = t.sorveglia();
                 if t.riepilogo_automatico() {
                     t.voce.emetti("riepilogo_pronto", json!(null));
                 }
@@ -190,7 +211,7 @@ fn main() {
             std::thread::spawn(move || giro(m, rx));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![stato, aggiorna, metti_opzioni, aggiungi_fonte, togli_fonte, dettagli, riassumi, cerca_ia, trova_ia, prova_ia, riepilogo, apri, apri_ente, cerca_aggiornamento, appena_aggiornato, installa_aggiornamento])
+        .invoke_handler(tauri::generate_handler![stato, aggiorna, metti_opzioni, aggiungi_fonte, togli_fonte, dettagli, riassumi, domanda, confronta, non_c_entra, cerca_ia, trova_ia, prova_ia, riepilogo, apri, apri_ente, cerca_aggiornamento, appena_aggiornato, installa_aggiornamento])
         .run(tauri::generate_context!());
     if let Err(e) = r {
         eprintln!("Flashpoint non si avvia: {e}");

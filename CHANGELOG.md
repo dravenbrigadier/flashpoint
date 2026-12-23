@@ -1,5 +1,15 @@
 # Novità
 
+## 0.5.0 (23 dicembre 2026)
+
+Con l'IA locale collegata:
+
+- **Chiedi alle notizie**: una domanda nella casella *Cerca*, poi Invio. L'IA cerca nelle ultime due settimane e risponde con il numero dell'articolo accanto a ogni frase. Si può continuare con altre domande sullo stesso argomento.
+- **Sentinelle**, in *Cosa seguo*: descrivi un argomento a parole, fino a otto. Le notizie giuste arrivano in *Per me* con il motivo, e nel riepilogo del giorno. *Non c'entra* toglie quelle sbagliate e serve da esempio per le successive.
+- **Confronta le testate**, dentro la notizia: che cosa non coincide, che cosa è in comune, che cosa riporta una sola testata.
+- **Controllo senza IA**: numeri e nomi delle risposte si cercano negli articoli citati. Quelli che non ci sono vengono sottolineati nelle risposte e scartati nel confronto.
+- Le domande hanno la precedenza sui lavori in sottofondo.
+
 ## 0.4.0 (23 dicembre 2026)
 
 - **IA locale, stato chiaro**: la pagina dice se è collegata, a quale servizio, con quale modello, e una domanda di prova lo conferma. Se non riesce dice perché: servizio spento, porta della pagina web al posto delle API, chiave mancante o sbagliata, nessun modello, avvio in corso.

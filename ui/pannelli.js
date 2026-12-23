@@ -15,11 +15,12 @@ const Pannelli = (() => {
     const b = $('#scheda')
     if (b.hidden) ritorno = document.activeElement
     aperta = s.id; s.letta = true
-    const versioni = el('div'), ia = el('div')
+    const versioni = el('div'), ia = el('div'), segnali = el('div')
     b.replaceChildren(
       el('div', { class: 'testa-s' }, el('div', { class: 'meta' }, [TEMI[s.tema], s.luogo || s.regione, fa(s.data)].filter(Boolean).join(', ')), croce()),
-      el('h2', null, s.titolo), s.originale ? el('div', { class: 'meta' }, 'Titolo originale: ' + s.originale) : '', el('p', null, s.sommario), ia,
+      el('h2', null, s.titolo), s.originale ? el('div', { class: 'meta' }, 'Titolo originale: ' + s.originale) : '', el('p', null, s.sommario), segnali, ia,
       el('h3', null, s.testate > 1 ? `Come la raccontano ${s.testate} testate` : 'La fonte'), versioni)
+    segnalata(segnali, s)
     b.hidden = false; b.scrollTop = 0; $('#velo').hidden = false; b.querySelector('.icona').focus({ preventScroll: true })
     $$(`[data-id="${s.id}"]`).forEach(x => x.classList.add('letta'))
     const riga = v => el('article', { class: 'versione' }, el('div', null, el('strong', null, v.testata), el('span', { class: 'meta' }, fa(v.data))), el('p', { class: 't' }, v.titolo), v.sommario && s.testate > 1 ? el('p', null, v.sommario) : null,
@@ -29,19 +30,97 @@ const Pannelli = (() => {
       const d = await chiama('dettagli', { id: s.id })
       if (aperta !== s.id) return
       if (d.versioni.length) versioni.replaceChildren(...d.versioni.map(riga))
-      bloccoIa(ia, s, d.riassunto)
+      bloccoIa(ia, s, d)
     } catch (e) { if (aperta === s.id) avviso(e) }
   }
-  function bloccoIa(box, s, testo) {
-    const nome = S.ia ? `${S.ia.nome}, ${S.ia.modello}` : ''
-    if (testo) return box.replaceChildren(el('div', { class: 'ia' }, el('p', null, testo), el('div', { class: 'meta' }, `Riassunto scritto dall'IA sul tuo PC${nome ? ' (' + nome + ')' : ''} dai testi qui sotto. Può sbagliare: per i dettagli apri le fonti.`)))
-    if (!S.ia) return
-    const b = el('button', { class: 'vuoto-b', onclick: async () => {
-      b.disabled = true; b.textContent = "L'IA sta leggendo le versioni"
-      try { const t = await chiama('riassumi', { id: s.id }); if (aperta === s.id) bloccoIa(box, s, t) } catch (e) { avviso(e); b.disabled = false; b.textContent = 'Riassumi con l’IA locale' }
-    } }, 'Riassumi con l’IA locale')
-    box.replaceChildren(el('div', { class: 'ia' }, b))
+  function segnalata(box, s) {
+    box.replaceChildren(...(s.sentinelle || []).map(x => el('div', { class: 'segnale' }, el('div', null, el('strong', null, 'Sentinella: ' + x.testo), x.motivo ? el('p', null, x.motivo + '.') : null),
+      el('button', { class: 'lega', title: 'Toglie la segnalazione e lo ricorda per le prossime', onclick: async () => {
+        try { S = await chiama('non_c_entra', { id: s.id, testo: x.testo }); mostra(); s.sentinelle = s.sentinelle.filter(y => y !== x); segnalata(box, s) } catch (e) { avviso(e) }
+      } }, 'Non c’entra'))))
   }
+  const nomi = f => f.map(x => el('button', { class: 'chi', title: 'Apri l’articolo, ' + fa(x.data), onclick: () => chiama('apri', { id: x.id }).catch(avviso) }, x.testata))
+  function confronto(c) {
+    const gruppo = (t, spiega, v) => v.length ? el('section', null, el('h4', null, t), spiega ? el('p', { class: 'meta' }, spiega) : null, ...v) : null
+    const fatto = x => el('div', { class: 'fatto' }, el('p', null, x.testo), el('div', { class: 'chi-lo-dice' }, ...nomi(x.fonti)))
+    const niente = !c.comune.length && !c.solo.length && !c.contrasti.length
+    return el('div', { class: 'confronto' }, niente ? el('p', null, 'Le versioni sono troppo brevi o troppo simili: non c’è nulla di sicuro da confrontare.') : null,
+      gruppo('Non coincidono', 'Dal più vecchio al più recente: a volte è solo un aggiornamento.', c.contrasti.map(x => el('div', { class: 'fatto' }, el('div', { class: 'su' }, x.su), ...x.versioni.map(v => el('div', { class: 'lato' }, el('time', null, ora(Math.max(...v.fonti.map(f => f.data)))), el('div', null, el('p', null, v.dice), el('div', { class: 'chi-lo-dice' }, ...nomi(v.fonti)))))))),
+      gruppo('In comune', '', c.comune.map(fatto)), gruppo('Lo riporta una sola testata', '', c.solo.map(fatto)),
+      el('p', { class: 'meta' }, `L’IA ha confrontato i testi di ${c.testate} testate. Numeri e nomi che non tornano con le fonti sono stati scartati.`))
+  }
+  function bloccoIa(box, s, d) {
+    const nome = S.ia ? `${S.ia.nome}, ${S.ia.modello}` : ''
+    const parti = []
+    if (d.riassunto) parti.push(el('p', null, d.riassunto), el('div', { class: 'meta' }, `Riassunto scritto dall’IA locale${nome ? ' (' + nome + ')' : ''} dai testi qui sotto. Può sbagliare: per i dettagli apri le fonti.`))
+    if (d.confronto) parti.push(confronto(d.confronto))
+    const fa = (testo, attesa, comando, campo) => {
+      const b = el('button', { class: 'vuoto-b', onclick: async () => {
+        $$('button', azioni).forEach(x => x.disabled = true); b.textContent = attesa
+        try { const r = await chiama(comando, { id: s.id }); if (aperta === s.id) bloccoIa(box, s, { ...d, [campo]: r }) } catch (e) { avviso(e); $$('button', azioni).forEach(x => x.disabled = false); b.textContent = testo }
+      } }, testo)
+      return b
+    }
+    const azioni = el('div', { class: 'fila' })
+    if (S.ia && !d.riassunto) azioni.append(fa('Riassumi', 'L’IA sta leggendo', 'riassumi', 'riassunto'))
+    if (S.ia && !d.confronto && s.testate > 1) azioni.append(fa('Confronta le testate', 'L’IA sta confrontando', 'confronta', 'confronto'))
+    if (azioni.children.length) parti.push(azioni)
+    box.replaceChildren(...(parti.length ? [el('div', { class: 'ia' }, ...parti)] : []))
+  }
+  // ---- domande all'archivio ----
+  let colloquio = []
+  function esempi() {
+    const r = S.opzioni.regioni[0], v = ['Che cosa è successo oggi in Italia?', r ? `Che cosa è successo questa settimana in ${r}?` : 'Quali sono le notizie più importanti della settimana?']
+    if (!S.opzioni.temi_spenti.includes('cyber')) v.push('Quali attacchi informatici ci sono stati in Italia negli ultimi giorni?')
+    const c = S.storie.find(s => s.testate > 3 && s.luogo && s.tema !== 'mondo')
+    if (c) v.push(`Che cosa sappiamo su: ${c.titolo.replace(/[.?!]$/, '')}?`)
+    return v.slice(0, 4)
+  }
+  function domande(testo = '') {
+    const da_capo = el('button', { class: 'vuoto-b', onclick: () => { colloquio = []; disegna(); campo.focus() } }, 'Ricomincia')
+    const c = pagina('Chiedi alle notizie', da_capo)
+    const campo = el('input', { class: 'campo', 'aria-label': 'Domanda', placeholder: 'Per esempio: che cosa è successo questa settimana con la manovra?', maxlength: '500', onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) chiedi(campo.value) } })
+    const invia = el('button', { class: 'pieno', onclick: () => chiedi(campo.value) }, 'Chiedi'), lista = el('div')
+    c.append(el('div', { class: 'domande' }, el('div', { class: 'fila chiedi' }, campo, invia), lista))
+    async function chiedi(t) {
+      t = t.trim()
+      if (t.length < 3 || invia.disabled) return
+      const prima = colloquio.filter(x => x.r?.trovato).slice(-2).map(x => ({ domanda: x.domanda, risposta: x.r.frasi.map(f => f.testo).join(' ') })), x = { domanda: t }
+      colloquio.push(x); campo.value = ''; invia.disabled = da_capo.disabled = true; disegna(); c.scrollTop = 0
+      try { x.r = await chiama('domanda', { domanda: t, prima }) } catch (e) { x.errore = String(e) }
+      invia.disabled = da_capo.disabled = false; disegna(); if (c.isConnected) campo.focus()
+    }
+    const apri = f => { const s = S.storie.find(s => s.id === f.id || s.versioni.some(v => v.id === f.id)); s ? scheda(s) : chiama('apri', { id: f.id }).catch(avviso) }
+    function risposta(x) {
+      const r = x.r
+      if (x.errore) return el('p', { class: 'esito' }, x.errore)
+      if (!r) return el('p', { class: 'esito aspetta', role: 'status' }, el('i', { class: 'lume' }), el('span', { class: 'passo-d' }, 'Capisco che cosa cercare'))
+      const giorni = Math.max(1, Math.ceil((Date.now() / 1000 - r.da) / 86400)), dove = `${num(r.archivio)} articoli ${giorni === 1 ? 'dell’ultimo giorno' : `degli ultimi ${giorni} giorni`}`
+      if (!r.trovato) return el('p', { class: 'esito' }, `Tra ${dove} non trovo di che rispondere. Prova con altre parole o con una domanda meno precisa: Flashpoint conserva due settimane di notizie.`)
+      const n = new Map(r.fonti.map(f => [f.n, f])), par = []
+      for (const f of r.frasi) {
+        if (f.capo || !par.length) par.push(el('p'))
+        const incerta = !f.fonti.length || f.dubbi.length
+        par.at(-1).append(el('span', { class: incerta ? 'incerta' : null, title: !incerta ? null : f.fonti.length ? 'Non trovo nelle fonti: ' + f.dubbi.join(', ') : 'L’IA non ha indicato da dove viene' }, f.testo),
+          ...f.fonti.filter(k => n.has(k)).map(k => el('button', { class: 'nota', title: n.get(k).testata + ': ' + n.get(k).titolo, 'aria-label': 'Fonte ' + k + ', ' + n.get(k).testata, onclick: () => apri(n.get(k)) }, k)), ' ')
+      }
+      const dubbi = [...new Set(r.frasi.filter(f => f.fonti.length).flatMap(f => f.dubbi))], senza = r.frasi.some(f => !f.fonti.length)
+      return el('div', { class: 'risposta' }, el('div', { class: 'parla' }, ...par,
+        dubbi.length || senza ? el('p', { class: 'attento' }, [dubbi.length ? `Da verificare: ${dubbi.join(', ')}. Non ${dubbi.length > 1 ? 'compaiono' : 'compare'} nelle fonti citate.` : '', senza ? 'Le frasi sottolineate senza numero non hanno una fonte.' : ''].filter(Boolean).join(' ')) : null,
+        el('p', { class: 'meta' }, `${r.lette} articoli letti, scelti tra ${dove}. Risposta dell’IA locale (${r.modello}): può sbagliare, i numeri portano alle fonti.`)),
+        el('ol', { class: 'fonti-d' }, ...r.fonti.map(f => el('li', null, el('button', { onclick: () => apri(f) }, el('b', null, f.n), el('span', null, f.titolo, el('span', { class: 'meta' }, `${f.testata}, ${fa(f.data)}`)))))))
+    }
+    function disegna() {
+      da_capo.hidden = !colloquio.length
+      if (!S.ia) { invia.disabled = true; lista.replaceChildren(el('div', { class: 'attesa' }, el('h3', null, 'Serve l’IA locale'), el('p', null, statoIa().righe[0]), el('button', { class: 'pieno', style: 'margin-top:16px', onclick: () => scelte('ia') }, 'Collega l’IA'))); return }
+      // L'ultima domanda in cima, le precedenti sotto
+      lista.replaceChildren(...(colloquio.length ? [...colloquio].reverse().map(x => el('article', null, el('h3', null, x.domanda), risposta(x)))
+        : [el('p', { class: 'invito' }, 'L’IA cerca nelle ultime due settimane di notizie e risponde citando gli articoli. Puoi continuare con altre domande sullo stesso argomento.'), el('div', { class: 'esempi' }, ...esempi().map(t => el('button', { onclick: () => chiedi(t) }, t)))]))
+    }
+    disegna(); campo.focus()
+    if (testo) chiedi(testo)
+  }
+  const passoDomanda = t => { const p = $('.passo-d'); if (p) p.textContent = t }
   // ---- pagine intere ----
   function pagina(titolo, ...comandi) {
     $$('.pagina').forEach(p => p.remove())
@@ -75,6 +154,7 @@ const Pannelli = (() => {
       v.apertura ? el('div', { class: 'intro' + (v.apertura.length > 320 ? ' due' : '') }, v.apertura) : null,
       el('div', { class: 'principali' }, ...v.principali.map(x => el('article', null, el('button', { onclick: () => apri(x) }, el('h3', null, x.titolo)), x.testo ? el('p', { class: 't' }, x.testo) : null, sotto(x)))),
       el('div', { class: 'sezioni' }, ...v.sezioni.map(z => el('section', null, el('h3', null, TEMI[z.tema]), ...z.voci.map(x => el('article', null, el('button', { onclick: () => apri(x) }, el('h4', null, x.titolo)), sotto(x)))))),
+      v.sentinelle?.length ? el('div', { class: 'sezioni' }, ...v.sentinelle.map(z => el('section', null, el('h3', null, 'Sentinella: ' + z.tema), ...z.voci.map(x => el('article', null, el('button', { onclick: () => apri(x) }, el('h4', null, x.titolo)), sotto(x)))))) : null,
       v.modello ? el('p', { class: 'meta', style: 'margin-top:22px' }, `Apertura e testi principali scritti dall'IA sul tuo PC (${v.modello}) a partire dalle notizie raccolte. Possono contenere errori.`) : null))
   }
   // ---- scelte ----
@@ -99,7 +179,27 @@ const Pannelli = (() => {
     const i = el('input', { class: 'campo', placeholder: segna, 'aria-label': segna, onkeydown: e => { if (e.key === 'Enter') agg() } })
     return [el('div', { class: 'fila' }, i, el('button', { class: 'vuoto-b', onclick: agg }, 'Aggiungi')), el('div', { class: 'parole' }, ...S.opzioni[campo].map(p => el('button', { title: 'Togli', 'aria-label': 'Togli ' + p, onclick: () => cambia(o => o[campo] = o[campo].filter(x => x !== p)).then(ridisegna) }, p, ' ', svg('m5 5 10 10M15 5 5 15'))))]
   }
-  const interessi = rid => [el('h3', null, 'Cosa seguo'), el('p', { class: 'aiuto' }, 'Le notizie che riguardano queste regioni o contengono queste parole salgono in prima pagina e si raccolgono in “Per me”.'),
+  function sentinelle(rid) {
+    const v = S.opzioni.sentinelle, max = 8
+    const i = el('input', { class: 'campo', placeholder: 'Per esempio: attacchi informatici a ospedali, comuni o ministeri italiani', 'aria-label': 'Nuova sentinella', maxlength: '240', onkeydown: e => { if (e.key === 'Enter') agg() } })
+    const agg = () => { const t = i.value.trim(); if (t.length < 4) return i.focus(); if (v.some(x => semplice(x.testo) === semplice(t))) return avviso('Questa sentinella c’è già.'); cambia(o => o.sentinelle = [...o.sentinelle, { testo: t, spenta: false }]).then(rid) }
+    const quante = t => S.storie.filter(s => s.sentinelle.some(x => x.testo === t)).length
+    const riga = x => { const n = quante(x.testo)
+      return el('div', { class: 'fonte' }, spunta(x.testo, !x.spenta, si => cambia(o => o.sentinelle.find(y => y.testo === x.testo).spenta = !si).then(rid)), el('div', { class: 'fila' }, el('span', { class: 'meta', 'data-sentinella': x.testo }, x.spenta ? 'spenta' : n === 1 ? 'una notizia' : n ? n + ' notizie' : 'nessuna notizia'), el('button', { class: 'lega', 'aria-label': 'Togli ' + x.testo, onclick: () => cambia(o => o.sentinelle = o.sentinelle.filter(y => y.testo !== x.testo)).then(rid) }, 'Togli'))) }
+    return [el('h4', null, 'Sentinelle'), el('p', { class: 'meta', style: 'margin-bottom:10px;max-width:62ch' }, 'Descrivi a parole che cosa vuoi tenere d’occhio. L’IA locale legge ogni notizia, capisce di che cosa parla anche se usa altre parole e ti dice perché l’ha scelta.'),
+      v.length < max ? el('div', { class: 'fila' }, i, el('button', { class: 'vuoto-b', onclick: agg }, 'Aggiungi')) : el('p', { class: 'meta' }, `Hai raggiunto il massimo di ${max}.`),
+      v.length ? el('div', { style: 'margin-top:12px' }, ...v.map(riga)) : null,
+      v.length ? el('p', { class: 'meta', id: 'lettura', style: 'margin-top:8px' }, lettura()) : null].filter(Boolean)
+  }
+  const lettura = () => { const [f, t] = S.sentinelle_lette || [0, 0]; return !S.ia ? 'L’IA locale non è collegata: le sentinelle ripartono quando torna.' : t ? `L’IA sta leggendo le notizie: ${f} di ${t}.` : S.sentinelle_errore ? `La lettura si è interrotta: ${S.sentinelle_errore} Riprende alla prossima raccolta.` : 'Le notizie delle ultime 48 ore sono state lette.' }
+  // Aggiorna i conteggi senza ridisegnare la pagina, dove l'utente può star scrivendo
+  function passoSentinelle() {
+    const l = $('#lettura'); if (!l) return
+    l.textContent = lettura()
+    $$('[data-sentinella]').forEach(x => { const n = S.storie.filter(s => s.sentinelle.some(y => y.testo === x.dataset.sentinella)).length; if (x.textContent !== 'spenta') x.textContent = n === 1 ? 'una notizia' : n ? n + ' notizie' : 'nessuna notizia' })
+  }
+  const interessi = rid => [el('h3', null, 'Cosa seguo'), el('p', { class: 'aiuto' }, 'Le notizie che scegli qui salgono in prima pagina e si raccolgono in “Per me”.'),
+    ...sentinelle(rid),
     el('h4', null, 'Regioni'), el('div', { class: 'griglia' }, ...[...S.regioni].sort().map(r => spunta(r, S.opzioni.regioni.includes(r), si => cambia(o => o.regioni = alterna(o.regioni, r, si))))),
     el('h4', null, 'Parole da seguire'), ...parole('parole', 'Per esempio: phishing, Alta velocità, Lazio', rid),
     el('h4', null, 'Parole da nascondere'), ...parole('escluse', 'Le notizie che le contengono non si vedono più', rid)]
@@ -236,5 +336,5 @@ const Pannelli = (() => {
       el('h4', null, 'Informazioni'), el('p', { class: 'aiuto' }, `Flashpoint ${S.versione}. Il riepilogo automatico si prepara se il programma è aperto. Le notizie restano sul PC per due settimane, i riepiloghi per sempre.`),
       el('p', { class: 'aiuto' }, 'Titoli e sommari appartengono alle rispettive testate e qui si leggono come in un normale lettore RSS. Dati: INGV; Dipartimento della Protezione Civile (CC-BY 4.0); GDACS; CISA; Banca centrale europea. Confini delle regioni: ISTAT, openpolis (CC-BY). Carta del mondo: Natural Earth.')]
   }
-  return { scheda, chiudi, scelte, riepilogo, statoIa }
+  return { scheda, chiudi, scelte, riepilogo, statoIa, domande, passoDomanda, passoSentinelle }
 })()
