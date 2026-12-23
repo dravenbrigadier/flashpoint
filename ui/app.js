@@ -148,6 +148,10 @@ function stato() {
   const q = $('#quando'), b = $('#aggiorna')
   b.classList.toggle('gira', S.in_corso); b.disabled = S.in_corso
   q.textContent = S.in_corso ? (avanz ? `${avanz.fatte} fonti di ${avanz.totale}` : 'Raccolgo') : S.aggiornato ? Date.now() / 1000 - S.aggiornato < 72000 ? ora(S.aggiornato) : fa(S.aggiornato) : ''
+  // Il segno dell'IA c'è solo se è collegata, o se l'utente ha scelto un indirizzo che non risponde
+  const ia = $('#ia'), v = Pannelli.statoIa()
+  ia.hidden = !S.opzioni.ia || (!S.ia && !S.opzioni.ia_url); ia.className = v.tipo
+  ia.title = v.titolo + '. ' + v.righe.filter(Boolean)[0]; ia.setAttribute('aria-label', 'IA locale: ' + ia.title)
   q.title = S.aggiornato ? 'Ultimo aggiornamento: ' + fa(S.aggiornato) : ''
 }
 let avanz = null, carico = false, ancora = false
@@ -163,6 +167,7 @@ function aggiorna() { if (!S) return; S.in_corso = true; avanz = null; stato(); 
 $('#temi').addEventListener('wheel', e => { if (e.deltaY) $('#temi').scrollLeft += e.deltaY }, { passive: true })
 $('#aggiorna').onclick = aggiorna
 $('#scelte').onclick = () => Pannelli.scelte()
+$('#ia').onclick = () => Pannelli.scelte('ia')
 $('#riepilogo').onclick = () => Pannelli.riepilogo()
 $('#cerca').oninput = e => { clearTimeout(e.target.t); e.target.t = setTimeout(() => { parola = e.target.value.trim(); mostra() }, 160) }
 $$('[data-vista]').forEach(b => b.onclick = () => { viste[tema] = b.dataset.vista; mostra() })

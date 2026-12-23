@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/copertina.jpg" alt="Flashpoint" width="100%"></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.0-ff5b45?style=for-the-badge&labelColor=14100f" alt="version 0.3.0">
+  <img src="https://img.shields.io/badge/version-0.4.0-ff5b45?style=for-the-badge&labelColor=14100f" alt="version 0.4.0">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-b07b45?style=for-the-badge&labelColor=14100f" alt="Windows 10 | 11">
   <img src="https://img.shields.io/badge/Rust-Tauri%202-b07b45?style=for-the-badge&labelColor=14100f&logo=rust&logoColor=white" alt="Rust, Tauri 2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-b07b45?style=for-the-badge&labelColor=14100f" alt="MIT"></a>
@@ -37,7 +37,7 @@ News and outlets shown in the pictures are invented.
 - **Your interests**: regions and words to follow, words to hide, topics and sources to switch on or off, your own feeds.
 - **Live data**: earthquakes, civil protection alerts, world emergencies, exploited vulnerabilities, euro exchange rates.
 - **Daily summary** to read, print or save as PDF.
-- **Optional local AI** (Strata, Basalt, Ollama, LM Studio) for summaries and translated headlines. Everything else works without it.
+- **Optional local AI** for summaries and translated headlines: any service with OpenAI or Anthropic endpoints, such as Basalt, Strata, Ollama and LM Studio. The app finds services on this computer, tests them with a real question and says why a connection fails. Everything else works without it.
 - **Updates**: checks for a new version once a day, verifies the file's hash, updates and reopens. It can be turned off.
 
 ## Sources and terms
@@ -46,7 +46,7 @@ The list is in [`assets/fonti.json`](assets/fonti.json). Headlines and summaries
 
 ## Build
 
-On Windows run `build.bat` (needs [Rust](https://rustup.rs) with the Visual Studio tools). On Linux, `tools/windows.sh` cross-compiles the program and the installer. Tests: `cargo test --lib`.
+On Windows run `build.bat` (needs [Rust](https://rustup.rs) with the Visual Studio tools). On Linux, `tools/windows.sh` cross-compiles the program and the installer. Tests: `cargo test --lib --tests`.
 
 ## Origin
 

@@ -127,14 +127,86 @@ const Pannelli = (() => {
       rotte.length ? el('div', { class: 'gruppo-f' }, el('div', { class: 'fila', style: 'margin-bottom:8px' }, el('h4', { style: 'margin:0;flex:1' }, 'Non rispondono'), el('button', { class: 'vuoto-b', onclick: copia }, 'Copia l’elenco')), ...rotte.map(f => riga({ ...f, testata: f.testata + ', ' + f.nome }, true))) : '',
       ...molte.map(([k, v]) => el('div', { class: 'gruppo-f' }, el('h4', null, k), ...v.map(f => riga(f)))), el('div', { class: 'gruppo-f' }, el('h4', null, 'Altre testate'), ...singole.sort((a, b) => a[0].localeCompare(b[0])).map(([, v]) => riga(v[0], true)))]
   }
-  function iaLocale(rid) {
-    const o = S.opzioni, ind = el('input', { class: 'campo', value: o.ia_url, placeholder: 'Vuoto: la cerca da solo', 'aria-label': 'Indirizzo', onchange: e => cambia(o => o.ia_url = e.target.value.trim()).then(rid) })
-    const prova = el('button', { class: 'vuoto-b', onclick: async () => { prova.disabled = true; prova.textContent = 'Cerco'; try { S.ia = await chiama('cerca_ia') } catch (e) { avviso(e) } rid() } }, 'Cerca di nuovo')
-    return [el('h3', null, 'IA locale'), el('p', { class: 'aiuto' }, 'Se sul PC è acceso Strata, Ollama, Basalt o LM Studio, Flashpoint lo usa per i riassunti, il riepilogo e i titoli stranieri. I testi non escono dal servizio che scegli.'),
-      spunta('Usa l’IA locale', o.ia, si => cambia(o => o.ia = si).then(rid)), spunta('Traduci in italiano i titoli stranieri', o.traduci, si => cambia(o => o.traduci = si)),
-      el('h4', null, 'Stato'), el('div', { class: 'fila' }, el('span', null, !o.ia ? 'Spenta.' : S.ia ? `Collegata a ${S.ia.nome}.` : 'Nessuna IA trovata: tutto il resto funziona lo stesso.'), o.ia ? prova : null),
-      S.ia ? el('h4', null, 'Modello') : null, S.ia ? el('select', { 'aria-label': 'Modello', onchange: e => cambia(o => o.ia_modello = e.target.value).then(rid) }, ...S.ia.modelli.map(m => el('option', { selected: m === S.ia.modello }, m))) : null,
-      el('h4', null, 'Indirizzo del servizio'), ind, el('p', { class: 'meta', style: 'margin-top:8px' }, 'Per un altro computer di casa, per esempio http://192.168.1.20:8080')].filter(Boolean)
+  // Quello che si vede dell'IA: un solo riquadro di stato, sempre con il motivo
+  const FORMATI = { openai: 'OpenAI', anthropic: 'Anthropic' }
+  function statoIa() {
+    const o = S.opzioni, g = S.ia_guasto
+    if (!o.ia) return { tipo: 'spenta', titolo: 'Spenta', righe: ['Riassunti e traduzioni non vengono fatti. Tutto il resto funziona.'] }
+    if (S.ia) return { tipo: 'si', titolo: 'Collegata a ' + (S.ia.nome === 'IA locale' ? 'un’IA locale' : S.ia.nome), righe: [`Modello ${S.ia.modello}`, `${S.ia.url}, formato ${FORMATI[S.ia.formato]}`, S.ia.nota] }
+    if (!g) return { tipo: 'attesa', titolo: 'Controllo in corso', righe: ['Provo il collegamento.'] }
+    return { tipo: g.attesa ? 'attesa' : 'no', titolo: g.attesa ? 'In attesa' : 'Non collegata', righe: [g.titolo + ' ' + g.aiuto, g.url] }
+  }
+  function iaLocale() {
+    const o = S.opzioni, box = el('div')
+    let esito = null, trovati = null, lavoro = '', giro = 0
+    const ind = el('input', { class: 'campo', value: o.ia_url, placeholder: 'http://127.0.0.1:8080', 'aria-label': 'Indirizzo', spellcheck: 'false' })
+    const chiave = el('input', { class: 'campo', type: 'password', value: o.ia_chiave, placeholder: 'Solo se il servizio la chiede', 'aria-label': 'Chiave', autocomplete: 'off' })
+    const formato = el('select', { 'aria-label': 'Formato' }, ...Object.entries({ '': 'Lo capisce da solo', ...FORMATI }).map(([k, n]) => el('option', { value: k, selected: k === o.ia_formato }, n)))
+    const modello = el('div'), stato = el('div', { class: 'ia-stato', role: 'status' }), elenco = el('div', { style: 'max-width:760px' })
+    const conta = s => s < 1 ? 'meno di un secondo' : s < 60 ? num(s, s < 10 ? 1 : 0) + ' secondi' : Math.round(s / 60) + (s < 90 ? ' minuto' : ' minuti')
+    // Una domanda vera: è la prova che il modello scrive, non solo che la porta è aperta
+    async function domanda() {
+      const io = ++giro
+      esito = null; lavoro = `Ho trovato ${S.ia.nome}. Aspetto la risposta del modello: se deve caricarsi può volerci qualche minuto.`; disegna()
+      try { const r = await chiama('prova_ia'); if (io === giro) esito = { ok: true, testo: `Ha risposto alla domanda di prova in ${conta(r.secondi)}.` } } catch (e) { if (io === giro) esito = { testo: 'La domanda di prova non è riuscita. ' + e } }
+      if (io !== giro) return
+      lavoro = ''; try { S = await chiama('stato'); mostra() } catch { } disegna()
+    }
+    async function collega() {
+      const io = ++giro
+      esito = null; lavoro = ind.value.trim() ? 'Provo ' + ind.value.trim() : 'Provo le porte abituali di questo computer'; disegna()
+      await cambia(o => { o.ia = true; o.ia_url = ind.value.trim(); o.ia_chiave = chiave.value.trim(); o.ia_formato = formato.value })
+      try { S = await chiama('cerca_ia'); mostra() } catch (e) { avviso(e) }
+      if (io !== giro) return
+      lavoro = ''; S.ia ? domanda() : disegna()
+    }
+    async function cerca() {
+      const io = ++giro
+      esito = trovati = null; lavoro = 'Guardo le porte aperte su questo computer'; disegna()
+      let v = []
+      try { v = await chiama('trova_ia') } catch (e) { avviso(e) }
+      if (io !== giro) return
+      lavoro = ''; trovati = v
+      if (v.length === 1) return usa(v[0])
+      disegna()
+    }
+    function usa(t) {
+      if (t.url !== ind.value.trim()) chiave.value = ''   // la chiave di un servizio non va a un altro
+      if (t.url !== S.opzioni.ia_url) S.opzioni.ia_modello = ''
+      ind.value = t.url; formato.value = ''
+      if (!t.chiave) return collega()
+      collega().then(() => chiave.focus())
+    }
+    const invio = e => { if (e.key === 'Enter') collega() }
+    ind.onkeydown = chiave.onkeydown = invio
+    const bottone = (classe, testo, f) => el('button', { class: classe, disabled: !!lavoro, onclick: f }, testo)
+    function disegna() {
+      const v = lavoro ? { tipo: 'attesa', titolo: 'Un momento', righe: [lavoro + '.'.repeat(!/[.]$/.test(lavoro))] } : statoIa()
+      if (!lavoro && esito && S.ia) { v.righe.push(esito.testo); if (!esito.ok) { v.tipo = 'no'; v.titolo = 'Collegata, ma non scrive' } }
+      stato.className = 'ia-stato ' + v.tipo
+      stato.replaceChildren(el('i', { class: 'lume', 'aria-hidden': 'true' }), el('div', null, el('strong', null, v.titolo), ...v.righe.filter(Boolean).map(r => el('p', null, r))),
+        !lavoro && S.opzioni.ia ? S.ia ? bottone('vuoto-b', 'Prova con una domanda', domanda) : bottone('vuoto-b', 'Riprova', collega) : '')
+      elenco.replaceChildren(...(trovati && !lavoro ? trovati.length ? trovati.length > 1 ? [el('h4', null, 'Trovati su questo computer'), ...trovati.map(t => el('div', { class: 'fonte' }, el('div', null, el('div', null, t.nome), el('div', { class: 'meta' }, [t.url, t.dettaglio].filter(Boolean).join(', '))), S.ia?.url === t.url ? el('span', { class: 'meta' }, 'in uso') : bottone('vuoto-b', 'Usa questo', () => usa(t))))] : []
+        : [el('p', { class: 'aiuto', style: 'margin-top:12px' }, 'Nessun servizio con endpoint OpenAI o Anthropic su questo computer. Se è avviato su un altro, scrivi qui sopra il suo indirizzo, per esempio http://192.168.1.20:8080.')] : []))
+      $$('button', azioni).forEach(b => b.disabled = !!lavoro)
+      const scegli = m => cambia(o => o.ia_modello = m).then(() => { esito = null; disegna() })
+      modello.replaceChildren(...(S.ia && S.ia.modelli.length > 1 ? [el('label', { class: 'voce' }, el('span', null, 'Modello'), el('select', { disabled: !!lavoro, onchange: e => scegli(e.target.value) }, ...S.ia.modelli.map(m => el('option', { value: m, selected: m === S.ia.modello }, m))))]
+        : /non è un'IA/.test(S.ia_guasto?.titolo || '') || (S.ia && S.opzioni.ia_modello && S.ia.modelli.length === 1) ? [el('label', { class: 'voce' }, el('span', null, 'Modello'), el('input', { class: 'campo', value: S.opzioni.ia_modello, placeholder: 'Nome, se il servizio non dà l’elenco', onchange: e => scegli(e.target.value.trim()) }))] : []))
+    }
+    const azioni = el('div', { class: 'fila', style: 'margin-top:14px' }, el('button', { class: 'pieno', onclick: collega }, 'Collega'), el('button', { class: 'vuoto-b', onclick: cerca }, 'Cerca su questo computer'))
+    box.append(el('h3', null, 'IA locale'), el('p', { class: 'aiuto' }, 'Riassunti, apertura del riepilogo e titoli stranieri in italiano. Va bene qualunque servizio con endpoint OpenAI o Anthropic: Basalt, Strata, Ollama, LM Studio. I testi delle notizie vanno solo all’indirizzo che scegli.'),
+      stato, spunta('Usa l’IA locale', o.ia, si => { giro++; lavoro = ''; esito = null; cambia(o => o.ia = si).then(disegna) }), spunta('Traduci in italiano i titoli stranieri', o.traduci, si => cambia(o => o.traduci = si)),
+      el('h4', null, 'Collegamento'), el('div', { class: 'modulo' }, el('label', { class: 'voce' }, el('span', null, 'Indirizzo'), ind), el('label', { class: 'voce' }, el('span', null, 'Chiave'), chiave), el('label', { class: 'voce' }, el('span', null, 'Formato'), formato), modello), azioni, elenco)
+    disegna()
+    // Finché la pagina è aperta segue lo stato: basta avviare il servizio e diventa verde da solo
+    let occupato = false
+    const t = setInterval(async () => {
+      if (!box.isConnected) return clearInterval(t)
+      if (occupato || lavoro || !S.opzioni.ia || (S.ia && !S.ia.nota)) return
+      const io = giro; occupato = true
+      try { const n = await chiama('cerca_ia'); if (io !== giro || !box.isConnected) return; const prima = !!S.ia; S = n; if (!!S.ia !== prima) { esito = null; mostra() } if (!box.contains(document.activeElement) || document.activeElement.tagName !== 'SELECT') disegna() } catch { } finally { occupato = false }
+    }, 5000)
+    return [box]
   }
   // Le note su GitHub sono in Markdown: qui bastano le righe, senza i segni
   const leggibile = t => t.replace(/\r/g, '').replace(/^#+\s*/gm, '').replace(/^[-*]\s+/gm, '• ').replace(/\*\*|`/g, '').replace(/\*([^*\n]+)\*/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^SHA-256:.*$/gm, '').trim()
@@ -164,5 +236,5 @@ const Pannelli = (() => {
       el('h4', null, 'Informazioni'), el('p', { class: 'aiuto' }, `Flashpoint ${S.versione}. Il riepilogo automatico si prepara se il programma è aperto. Le notizie restano sul PC per due settimane, i riepiloghi per sempre.`),
       el('p', { class: 'aiuto' }, 'Titoli e sommari appartengono alle rispettive testate e qui si leggono come in un normale lettore RSS. Dati: INGV; Dipartimento della Protezione Civile (CC-BY 4.0); GDACS; CISA; Banca centrale europea. Confini delle regioni: ISTAT, openpolis (CC-BY). Carta del mondo: Natural Earth.')]
   }
-  return { scheda, chiudi, scelte, riepilogo }
+  return { scheda, chiudi, scelte, riepilogo, statoIa }
 })()

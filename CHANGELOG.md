@@ -1,5 +1,13 @@
 # Novità
 
+## 0.4.0 (23 dicembre 2026)
+
+- **IA locale, stato chiaro**: la pagina dice se è collegata, a quale servizio, con quale modello, e una domanda di prova lo conferma. Se non riesce dice perché: servizio spento, porta della pagina web al posto delle API, chiave mancante o sbagliata, nessun modello, avvio in corso.
+- **Un pallino in alto**: verde se l'IA è collegata, rosso se l'indirizzo scelto non risponde. Quando il servizio si riaccende Flashpoint si ricollega da solo.
+- **Cerca su questo computer** guarda tutte le porte aperte, non più soltanto tre, anche quando un indirizzo è già scritto.
+- **Endpoint OpenAI e Anthropic**, con chiave facoltativa. Il formato si riconosce da solo o si sceglie. Anche Ollama ora passa da qui.
+- Se il servizio ha più modelli si usa quello già in memoria.
+
 ## 0.3.0 (23 dicembre 2026)
 
 - **Aggiornamento automatico**: Flashpoint cerca le nuove versioni su GitHub una volta al giorno e le segnala in alto. Con un clic scarica il file, ne controlla l'impronta SHA-256, si aggiorna e si riapre.

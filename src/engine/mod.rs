@@ -4,6 +4,7 @@ pub mod dati;
 pub mod feed;
 pub mod ia;
 pub mod luoghi;
+pub mod porte;
 pub mod rete;
 pub mod riepilogo;
 pub mod storie;
@@ -18,7 +19,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
 use storie::{Gusti, Storia};
@@ -59,6 +60,10 @@ pub struct Opzioni {
     pub ia: bool,
     pub ia_url: String,
     pub ia_modello: String,
+    /// Chiave del servizio, se la chiede
+    pub ia_chiave: String,
+    /// Vuoto = lo capisce da solo; "openai" o "anthropic"
+    pub ia_formato: String,
     pub traduci: bool,
     /// Ora del riepilogo automatico; 24 = mai
     pub ora_riepilogo: u32,
@@ -69,7 +74,7 @@ pub struct Opzioni {
 }
 impl Default for Opzioni {
     fn default() -> Self {
-        Opzioni { temi_spenti: vec![], fonti_spente: vec![], fonti_mie: vec![], regioni: vec![], parole: vec![], escluse: vec![], minuti: 10, ia: true, ia_url: String::new(), ia_modello: String::new(), traduci: true, ora_riepilogo: 20, aggiornamenti: true, testo: "normale".into() }
+        Opzioni { temi_spenti: vec![], fonti_spente: vec![], fonti_mie: vec![], regioni: vec![], parole: vec![], escluse: vec![], minuti: 10, ia: true, ia_url: String::new(), ia_modello: String::new(), ia_chiave: String::new(), ia_formato: String::new(), traduci: true, ora_riepilogo: 20, aggiornamenti: true, testo: "normale".into() }
     }
 }
 
@@ -82,6 +87,10 @@ pub struct Motore {
     opzioni: RwLock<Opzioni>,
     storie: RwLock<Vec<Storia>>,
     ia: RwLock<Option<ia::Servizio>>,
+    ia_guasto: RwLock<Option<ia::Guasto>>,
+    ia_provata: AtomicI64,
+    /// Un tentativo di collegamento alla volta: vale l'ultimo
+    ia_giro: Mutex<()>,
     in_corso: AtomicBool,
     traduco: AtomicBool,
     /// Un riepilogo alla volta
@@ -114,7 +123,7 @@ impl Motore {
         let archivio = Archivio::apri(&cartella.join("notizie.db"))?;
         let opzioni = archivio.valore("opzioni").and_then(|v| serde_json::from_str(&v.0).ok()).unwrap_or_default();
         let api = prova.as_ref().map(|p| format!("{p}/gh")).unwrap_or_else(|| update::API.into());
-        let m = Motore { voce, cartella, archivio, rete: Rete::nuova(prova), api, opzioni: RwLock::new(opzioni), storie: RwLock::new(vec![]), ia: RwLock::new(None), in_corso: AtomicBool::new(false), traduco: AtomicBool::new(false), scrivo: Mutex::new(()), aggiornato: Mutex::new(0) };
+        let m = Motore { voce, cartella, archivio, rete: Rete::nuova(prova), api, opzioni: RwLock::new(opzioni), storie: RwLock::new(vec![]), ia: RwLock::new(None), ia_guasto: RwLock::new(None), ia_provata: AtomicI64::new(0), ia_giro: Mutex::new(()), in_corso: AtomicBool::new(false), traduco: AtomicBool::new(false), scrivo: Mutex::new(()), aggiornato: Mutex::new(0) };
         *m.aggiornato.lock().unwrap() = m.archivio.valore("aggiornato").map(|v| v.1).unwrap_or(0);
         m.ricalcola()?;
         Ok(m)
@@ -125,6 +134,9 @@ impl Motore {
     }
     pub fn metti_opzioni(&self, mut o: Opzioni) -> Res<()> {
         o.minuti = o.minuti.clamp(5, 120);
+        for t in [&mut o.ia_url, &mut o.ia_chiave, &mut o.ia_modello] {
+            *t = t.trim().to_string();
+        }
         for l in [&mut o.parole, &mut o.escluse] {
             *l = l.iter().map(|p| p.trim().to_string()).filter(|p| p.chars().count() >= 2).collect();
             l.dedup();
@@ -191,6 +203,8 @@ impl Motore {
             "storie": s.iter().take(1500).collect::<Vec<_>>(),
             "fonti": fonti,
             "ia": *self.ia.read().unwrap(),
+            "ia_guasto": *self.ia_guasto.read().unwrap(),
+            "ia_provata": self.ia_provata.load(SeqCst),
             "terremoti": self.dato::<Vec<dati::Terremoto>>("terremoti"),
             "allerte": self.dato::<dati::Allerte>("allerte"),
             "falle": self.dato::<Vec<dati::Falla>>("falle"),
@@ -369,11 +383,42 @@ impl Motore {
     pub fn ia(&self) -> Option<ia::Servizio> {
         self.ia.read().unwrap().clone()
     }
-    pub fn cerca_ia(&self) -> Option<ia::Servizio> {
+    /// Prova il collegamento secondo le scelte. Dice se lo stato è cambiato.
+    pub fn cerca_ia(&self) -> bool {
+        let _uno = self.ia_giro.lock().unwrap_or_else(|e| e.into_inner());
         let o = self.opzioni();
-        let s = if o.ia { ia::cerca(&o.ia_url, &o.ia_modello) } else { None };
-        *self.ia.write().unwrap() = s.clone();
-        s
+        let (s, g) = if !o.ia {
+            (None, None)
+        } else {
+            match ia::collega(&ia::Voluto { indirizzo: o.ia_url, chiave: o.ia_chiave, modello: o.ia_modello, formato: o.ia_formato }) {
+                Ok(s) => (Some(s), None),
+                Err(g) => (None, Some(g)),
+            }
+        };
+        self.ia_provata.store(tempo::adesso(), SeqCst);
+        let cambiato = *self.ia.read().unwrap() != s || *self.ia_guasto.read().unwrap() != g;
+        *self.ia.write().unwrap() = s;
+        *self.ia_guasto.write().unwrap() = g;
+        cambiato
+    }
+    /// Se non è collegata, ci riprova ogni minuto: basta avviare il servizio
+    pub fn ritenta_ia(&self) -> bool {
+        self.opzioni().ia && self.ia().is_none_or(|s| s.nota.starts_with("Sta caricando")) && tempo::adesso() - self.ia_provata.load(SeqCst) >= 60 && self.cerca_ia()
+    }
+    /// Fa una domanda vera al modello: risposta e secondi
+    pub fn prova_ia(&self) -> Res<Value> {
+        let sv = self.ia().ok_or_else(|| self.senza_ia())?;
+        let t = std::time::Instant::now();
+        let r = ia::saluta(&sv);
+        let s = t.elapsed().as_secs_f64();
+        self.cerca_ia();
+        Ok(json!({ "testo": r?, "secondi": s }))
+    }
+    fn senza_ia(&self) -> String {
+        match self.ia_guasto.read().unwrap().as_ref() {
+            Some(g) => format!("L'IA locale non è collegata. {}", g.titolo),
+            None => "L'IA locale è spenta: si accende nelle scelte.".into(),
+        }
     }
     pub fn riassumi(&self, id: &str) -> Res<String> {
         let s = self.storia(id)?;
@@ -381,9 +426,17 @@ impl Motore {
         if let Some(v) = self.archivio.valore(&k) {
             return Ok(v.0);
         }
-        let sv = self.ia().or_else(|| self.cerca_ia()).ok_or("Non trovo un'IA locale. Avvia Strata o Ollama, oppure indica l'indirizzo nelle scelte.")?;
+        if self.ia().is_none() {
+            self.cerca_ia();
+        }
+        let sv = self.ia().ok_or_else(|| self.senza_ia())?;
         let art = self.archivio.articoli(s.inizio - 1, s.data + 1)?;
-        let t = ia::riassumi(&sv, &s, &self.testi(&s, &art))?;
+        let t = ia::riassumi(&sv, &s, &self.testi(&s, &art)).inspect_err(|_| {
+            // Così lo stato mostrato dice subito se il servizio si è spento
+            if self.cerca_ia() {
+                self.voce.emetti("stato", json!(null));
+            }
+        })?;
         self.archivio.metti_valore(&k, &t, tempo::adesso())?;
         Ok(t)
     }

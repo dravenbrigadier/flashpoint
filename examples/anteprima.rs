@@ -18,6 +18,7 @@ fn main() {
         let t = std::time::Instant::now();
         println!("raccolta: {:?} in {:?}", k.aggiorna(), t.elapsed());
         println!("ia: {:?}, tradotti: {:?}", k.cerca_ia(), k.traduci());
+        loop { std::thread::sleep(std::time::Duration::from_secs(5)); k.ritenta_ia(); }
     });
     for s in l.incoming().flatten() {
         let m = m.clone();
@@ -47,7 +48,7 @@ fn servi(m: &Motore, mut s: std::net::TcpStream) {
         let r = match c {
             "stato" => Ok(m.stato()),
             "aggiorna" => m.aggiorna().map(Value::Bool),
-            "metti_opzioni" => m.metti_opzioni(serde_json::from_value(v["opzioni"].clone()).unwrap()).map(|_| m.stato()),
+            "metti_opzioni" => m.metti_opzioni(serde_json::from_value(v["opzioni"].clone()).unwrap()).map(|_| { m.cerca_ia(); m.stato() }),
             "aggiungi_fonte" => m.aggiungi_fonte(&t("url"), &t("nome"), &t("tema"), &t("regione")).map(|f| json!(f)),
             "togli_fonte" => e(m.togli_fonte(&t("id"))),
             "dettagli" => { let _ = m.letta(&t("id")); m.dettagli(&t("id")) }
@@ -55,7 +56,9 @@ fn servi(m: &Motore, mut s: std::net::TcpStream) {
             "cerca_aggiornamento" => m.cerca_aggiornamento(v["daSolo"] == true).map(|u| json!(u)),
             "appena_aggiornato" => Ok(json!(m.appena_aggiornato())),
             "installa_aggiornamento" => m.scarica_aggiornamento().map(|p| json!(p)),
-            "cerca_ia" => Ok(json!(m.cerca_ia())),
+            "cerca_ia" => { m.cerca_ia(); Ok(m.stato()) }
+            "trova_ia" => Ok(json!(flashpoint::engine::ia::trova())),
+            "prova_ia" => m.prova_ia(),
             "riepilogo" => m.riepilogo(&t("giorno"), v["rifai"] == true).map(|r| json!({ "riepilogo": r, "giorni": m.giorni() })),
             "apri" => m.link(&t("id")).map(Value::String),
             _ => Ok(Value::Null),

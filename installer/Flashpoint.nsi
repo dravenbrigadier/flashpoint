@@ -1,5 +1,5 @@
 ; Flashpoint: installer per l'utente corrente, senza permessi di amministratore.
-; Uso: makensis -DVERSIONE=0.3.0 -DDA=cartella-con-Flashpoint.exe installer/Flashpoint.nsi
+; Uso: makensis -DVERSIONE=0.4.0 -DDA=cartella-con-Flashpoint.exe installer/Flashpoint.nsi
 ; Con /S /AGGIORNA (usato dal programma) aspetta la chiusura, sostituisce i file e riapre.
 Unicode true
 SetCompressor /SOLID lzma

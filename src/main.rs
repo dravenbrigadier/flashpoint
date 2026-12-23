@@ -33,7 +33,8 @@ fn aggiorna(s: State<Sveglia>) {
 #[tauri::command]
 async fn metti_opzioni(m: M<'_>, opzioni: Opzioni) -> Res<Value> {
     let prima = m.opzioni();
-    let ia_cambiata = (prima.ia, &prima.ia_url, &prima.ia_modello) != (opzioni.ia, &opzioni.ia_url, &opzioni.ia_modello);
+    let ia = |o: &Opzioni| (o.ia, [&o.ia_url, &o.ia_modello, &o.ia_chiave, &o.ia_formato].map(|x| x.trim().to_string()));
+    let ia_cambiata = ia(&prima) != ia(&opzioni);
     fuori(&m, move |m| {
         m.metti_opzioni(opzioni)?;
         if ia_cambiata {
@@ -64,8 +65,21 @@ async fn riassumi(m: M<'_>, id: String) -> Res<String> {
     fuori(&m, move |m| m.riassumi(&id)).await?
 }
 #[tauri::command]
-async fn cerca_ia(m: M<'_>) -> Res<Option<ia::Servizio>> {
-    fuori(&m, |m| m.cerca_ia()).await
+async fn cerca_ia(m: M<'_>) -> Res<Value> {
+    fuori(&m, |m| {
+        m.cerca_ia();
+        m.stato()
+    })
+    .await
+}
+/// Tutti i servizi di IA su questo computer
+#[tauri::command]
+async fn trova_ia(m: M<'_>) -> Res<Vec<ia::Trovato>> {
+    fuori(&m, |_| ia::trova()).await
+}
+#[tauri::command]
+async fn prova_ia(m: M<'_>) -> Res<Value> {
+    fuori(&m, |m| m.prova_ia()).await?
 }
 #[tauri::command]
 async fn riepilogo(m: M<'_>, giorno: String, rifai: bool) -> Res<Value> {
@@ -130,6 +144,9 @@ fn giro(m: Arc<Motore>, rx: std::sync::mpsc::Receiver<()>) {
                 }
             });
         }
+        if m.ritenta_ia() {
+            m.voce.emetti("stato", json!(null));
+        }
         match rx.recv_timeout(Duration::from_secs(20)) {
             Ok(()) => {
                 while rx.try_recv().is_ok() {}
@@ -173,7 +190,7 @@ fn main() {
             std::thread::spawn(move || giro(m, rx));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![stato, aggiorna, metti_opzioni, aggiungi_fonte, togli_fonte, dettagli, riassumi, cerca_ia, riepilogo, apri, apri_ente, cerca_aggiornamento, appena_aggiornato, installa_aggiornamento])
+        .invoke_handler(tauri::generate_handler![stato, aggiorna, metti_opzioni, aggiungi_fonte, togli_fonte, dettagli, riassumi, cerca_ia, trova_ia, prova_ia, riepilogo, apri, apri_ente, cerca_aggiornamento, appena_aggiornato, installa_aggiornamento])
         .run(tauri::generate_context!());
     if let Err(e) = r {
         eprintln!("Flashpoint non si avvia: {e}");
