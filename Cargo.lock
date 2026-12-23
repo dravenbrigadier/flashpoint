@@ -969,10 +969,11 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flashpoint"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "encoding_rs",
+ "getrandom 0.3.4",
  "quick-xml 0.43.0",
  "rusqlite",
  "serde",

@@ -13,6 +13,10 @@ pub fn per_esteso(t: i64) -> String {
     let Some(d) = Local.timestamp_opt(t, 0).single() else { return String::new() };
     format!("{} {} {} {}, ore {}:{:02}", G[d.weekday().num_days_from_monday() as usize], d.day(), M[d.month0() as usize], d.year(), d.hour(), d.minute())
 }
+/// "2026-12-23T13:05:00+01:00"
+pub fn iso(t: i64) -> String {
+    Local.timestamp_opt(t, 0).single().map(|d| d.to_rfc3339()).unwrap_or_default()
+}
 pub fn ora_minuti(t: i64) -> String {
     Local.timestamp_opt(t, 0).single().map(|d| d.format("%H:%M").to_string()).unwrap_or_default()
 }

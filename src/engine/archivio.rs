@@ -113,6 +113,9 @@ impl Archivio {
     pub fn link(&self, id: &str) -> Option<String> {
         self.0.lock().unwrap().query_row("SELECT link FROM articoli WHERE id=?1", [id], |r| r.get(0)).optional().ok().flatten()
     }
+    pub fn data(&self, id: &str) -> Option<i64> {
+        self.0.lock().unwrap().query_row("SELECT data FROM articoli WHERE id=?1", [id], |r| r.get(0)).optional().ok().flatten()
+    }
     pub fn traduci(&self, id: &str, t: &str) -> Res<()> {
         self.0.lock().unwrap().execute("UPDATE articoli SET tradotto=?2 WHERE id=?1", [id, t]).map(|_| ()).map_err(e)
     }

@@ -162,13 +162,13 @@ const Pannelli = (() => {
   const cambia = f => { const o = structuredClone(S.opzioni); f(o); S.opzioni = o; return salva(o) }
   const spunta = (testo, si, f, extra) => el('label', { class: 'spunta', title: extra }, el('input', { type: 'checkbox', checked: si, onchange: e => f(e.target.checked) }), el('span', null, testo))
   const alterna = (l, x, si) => si ? [...new Set([...l, x])] : l.filter(y => y !== x)
-  const SEZ = { argomenti: 'Argomenti', interessi: 'Cosa seguo', fonti: 'Fonti', ia: 'IA locale', programma: 'Programma' }
+  const SEZ = { argomenti: 'Argomenti', interessi: 'Cosa seguo', fonti: 'Fonti', ia: 'IA locale', agenti: 'Agenti IA', programma: 'Programma' }
   function scelte(quale = 'argomenti') {
     const c = pagina('Le tue scelte'), nav = el('nav'), corpo = el('div')
     c.append(el('div', { class: 'scelte' }, nav, corpo))
     const vai = k => {
       nav.replaceChildren(...Object.entries(SEZ).map(([x, n]) => el('button', { 'aria-pressed': String(x === k), onclick: () => vai(x) }, n)))
-      corpo.replaceChildren(...{ argomenti, interessi, fonti, ia: iaLocale, programma }[k](() => vai(k))); c.scrollTop = 0
+      corpo.replaceChildren(...{ argomenti, interessi, fonti, ia: iaLocale, agenti, programma }[k](() => vai(k))); c.scrollTop = 0
     }
     vai(quale)
   }
@@ -327,6 +327,35 @@ const Pannelli = (() => {
     }
     return [el('h4', null, 'Aggiornamento'), box, spunta('Cerca da solo le nuove versioni, una volta al giorno', S.opzioni.aggiornamenti, si => cambia(o => o.aggiornamenti = si))]
   }
+  // ---- accesso per gli agenti ----
+  let perChi = 'hermes'
+  const istruzioni = (chi, base, chiave) => ({
+    hermes: ['In ~/.hermes/config.yaml, poi /reload mcp:', `mcp_servers:\n  flashpoint:\n    url: "${base}/mcp"` + (chiave ? `\n    headers:\n      Authorization: "Bearer ${chiave}"` : '')],
+    claude: ['Nel terminale:', `claude mcp add --transport http flashpoint ${base}/mcp` + (chiave ? ` --header "Authorization: Bearer ${chiave}"` : '')],
+    altri: ['Nella configurazione MCP dell’agente:', JSON.stringify({ mcpServers: { flashpoint: { type: 'http', url: base + '/mcp', ...(chiave ? { headers: { Authorization: 'Bearer ' + chiave } } : {}) } } }, null, 2)],
+    http: ['Per script e agenti senza MCP. L’elenco completo è in /openapi.json:', `curl ${chiave ? `-H "Authorization: Bearer ${chiave}" ` : ''}"${base}/api/ultime_notizie?argomento=cyber&ore=24"`],
+  }[chi])
+  const richieste = a => a.ultime.length ? a.ultime.map(x => el('div', { class: 'dato' }, el('span', null, x.chi), el('span', { class: 'meta' }, `${a.strumenti.find(s => s.nome === x.strumento)?.titolo || x.strumento}, ${fa(x.quando)}`))) : [el('p', { class: 'meta' }, 'Nessuna finora.')]
+  function agenti(rid) {
+    const o = S.opzioni, a = S.agenti, casa = o.agenti_rete && a.di_casa, base = casa || a.indirizzo, chiave = casa ? o.agenti_chiave : ''
+    const copia = async (t, che) => { try { await navigator.clipboard.writeText(t); avviso(che + ' copiat' + (che === 'Chiave' ? 'a.' : 'e.')) } catch { avviso('Non riesco a copiare: seleziona il testo e premi Ctrl+C.') } }
+    const v = !o.agenti ? ['spenta', 'Spento', ['Nessun agente può leggere le notizie.']] : a.errore ? ['no', 'Non attivo', [a.errore]] : ['si', 'Attivo', [casa ? `Risponde a questo computer e, con la chiave, agli altri di casa su ${a.di_casa}` : `Risponde solo a questo computer, su ${a.indirizzo}`]]
+    const [dove, testo] = istruzioni(perChi, base, chiave)
+    const porta = el('input', { class: 'campo', type: 'number', min: '1024', max: '65535', style: 'width:110px', value: String(o.agenti_porta), 'aria-label': 'Porta', onchange: e => { const n = +e.target.value; if (!Number.isInteger(n) || n < 1024 || n > 65535) { avviso('La porta va da 1024 a 65535.'); return rid() } cambia(o => o.agenti_porta = n).then(rid) } })
+    return [el('h3', null, 'Agenti IA'), el('p', { class: 'aiuto' }, 'Un agente come Hermes o Claude può leggere le notizie raccolte qui e usarle nelle sue risposte. L’accesso si accende con Flashpoint, si spegne quando lo chiudi e permette solo di leggere.'),
+      el('div', { class: 'ia-stato ' + v[0], role: 'status' }, el('i', { class: 'lume', 'aria-hidden': 'true' }), el('div', null, el('strong', null, v[1]), ...v[2].map(r => el('p', null, r)))),
+      spunta('Permetti agli agenti di leggere le notizie', o.agenti, si => cambia(o => o.agenti = si).then(rid)),
+      ...(!o.agenti ? [] : [
+        el('h4', null, 'Collega un agente'), el('div', { class: 'scambio scelta-a', role: 'group', 'aria-label': 'Agente' }, ...Object.entries({ hermes: 'Hermes', claude: 'Claude Code', altri: 'Altri con MCP', http: 'Senza MCP' }).map(([k, n]) => el('button', { 'aria-pressed': String(k === perChi), onclick: () => { perChi = k; rid() } }, n))),
+        el('p', { class: 'meta', style: 'margin:10px 0 6px' }, dove), el('pre', { class: 'codice', tabindex: '0' }, testo), el('button', { class: 'vuoto-b', style: 'margin-top:10px', onclick: () => copia(testo, 'Istruzioni') }, 'Copia'),
+        el('h4', null, 'Che cosa può fare'), el('p', { class: 'aiuto', style: 'margin:0' }, a.strumenti.map(s => s.titolo).join(', ') + '. Le ultime due usano la tua IA locale.'),
+        el('h4', null, 'Ultime richieste'), el('div', { id: 'richieste', style: 'max-width:760px' }, ...richieste(a)),
+        el('h4', null, 'Altri computer di casa'), spunta('Rispondi anche agli altri computer della rete', o.agenti_rete, si => cambia(o => o.agenti_rete = si).then(rid)),
+        el('p', { class: 'meta', style: 'max-width:62ch' }, o.agenti_rete ? 'Windows può chiederti di permettere Flashpoint nel firewall: consenti solo le reti private. La chiave viaggia in chiaro, quindi usala solo nella rete di casa e non aprire questa porta sul router.' : 'Serve se l’agente gira su un altro PC, su un NAS o in WSL. Chi si collega deve avere una chiave, che Flashpoint crea da solo.'),
+        o.agenti_rete ? el('div', { class: 'fila', style: 'margin-top:10px' }, el('button', { class: 'vuoto-b', onclick: () => copia(o.agenti_chiave, 'Chiave') }, 'Copia la chiave'), el('button', { class: 'vuoto-b', onclick: () => cambia(o => o.agenti_chiave = '').then(rid) }, 'Cambia la chiave')) : null,
+        el('label', { class: 'voce', style: 'margin-top:18px' }, el('span', null, 'Porta'), porta)].filter(Boolean))]
+  }
+  const passoAgenti = a => { if (S) S.agenti = a; const r = $('#richieste'); if (r) r.replaceChildren(...richieste(a)) }
   function programma(rid) {
     const o = S.opzioni, sc = (et, val, voci, f) => el('div', null, el('h4', null, et), el('select', { 'aria-label': et, onchange: e => f(e.target.value) }, ...voci.map(([v, n]) => el('option', { value: String(v), selected: String(v) === String(val) }, n))))
     return [el('h3', null, 'Programma'), ...aggiornamento(rid),
@@ -336,5 +365,5 @@ const Pannelli = (() => {
       el('h4', null, 'Informazioni'), el('p', { class: 'aiuto' }, `Flashpoint ${S.versione}. Il riepilogo automatico si prepara se il programma è aperto. Le notizie restano sul PC per due settimane, i riepiloghi per sempre.`),
       el('p', { class: 'aiuto' }, 'Titoli e sommari appartengono alle rispettive testate e qui si leggono come in un normale lettore RSS. Dati: INGV; Dipartimento della Protezione Civile (CC-BY 4.0); GDACS; CISA; Banca centrale europea. Confini delle regioni: ISTAT, openpolis (CC-BY). Carta del mondo: Natural Earth.')]
   }
-  return { scheda, chiudi, scelte, riepilogo, statoIa, domande, passoDomanda, passoSentinelle }
+  return { scheda, chiudi, scelte, riepilogo, statoIa, domande, passoDomanda, passoSentinelle, passoAgenti }
 })()

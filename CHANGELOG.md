@@ -1,5 +1,12 @@
 # Novità
 
+## 0.6.0 (23 dicembre 2026)
+
+- **Accesso per gli agenti IA**: un server MCP dentro Flashpoint, che si accende e si spegne con il programma. Hermes, Claude Code e gli altri agenti hanno nove strumenti: ultime notizie, ricerca, versioni di ogni testata, sentinelle, riepilogo, dati dal vivo, argomenti e fonti, domande e confronto con l'IA locale.
+- **Senza MCP**: gli stessi strumenti con semplici richieste HTTP, descritti in `/openapi.json`.
+- **Solo lettura e solo da questo computer**. L'accesso dalla rete di casa si accende a parte, con una chiave.
+- In *Le tue scelte, Agenti IA* ci sono le istruzioni da copiare e le ultime richieste ricevute.
+
 ## 0.5.0 (23 dicembre 2026)
 
 Con l'IA locale collegata:

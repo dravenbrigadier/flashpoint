@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/copertina.jpg" alt="Flashpoint" width="100%"></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/versione-0.5.0-ff5b45?style=for-the-badge&labelColor=14100f" alt="versione 0.4.0">
+  <img src="https://img.shields.io/badge/versione-0.6.0-ff5b45?style=for-the-badge&labelColor=14100f" alt="versione 0.4.0">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-b07b45?style=for-the-badge&labelColor=14100f" alt="Windows 10 | 11">
   <img src="https://img.shields.io/badge/Rust-Tauri%202-b07b45?style=for-the-badge&labelColor=14100f&logo=rust&logoColor=white" alt="Rust, Tauri 2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licenza-MIT-b07b45?style=for-the-badge&labelColor=14100f" alt="MIT"></a>
@@ -50,6 +50,7 @@ Le notizie e le testate nelle immagini sono inventate.
 - **Sentinelle**: descrivi a parole che cosa vuoi tenere d'occhio. L'IA legge ogni notizia, segnala quelle giuste in *Per me* e dice perché.
 - **Confronto tra testate**: che cosa dicono in comune, che cosa riporta una sola e dove non coincidono.
 - **IA locale, se c'è**: serve per le tre funzioni qui sopra, per i riassunti, l'apertura del riepilogo e la traduzione dei titoli. Va bene qualunque servizio con endpoint OpenAI o Anthropic, come Basalt, Strata, Ollama e LM Studio. Senza, funziona tutto il resto.
+- **Accesso per gli agenti IA**: Hermes, Claude Code e gli altri agenti leggono le notizie raccolte, con MCP o con semplici richieste HTTP.
 - **Aggiornamento**: il programma cerca le nuove versioni una volta al giorno, controlla l'impronta del file, si aggiorna e si riapre. Si può spegnere.
 
 ## Collegare l'IA locale
@@ -68,6 +69,33 @@ In *Le tue scelte, IA locale* premi *Cerca su questo computer*: Flashpoint guard
 ### Come si controlla l'IA
 
 L'IA può sbagliare, quindi il programma ricontrolla senza usarla. Nelle risposte sottolinea le frasi senza fonte e quelle con numeri o nomi che non compaiono negli articoli citati. Nel confronto le scarta. Il controllo non vede tutto: un fatto riportato male con parole e numeri giusti passa. Per le fonti in inglese si controllano solo i numeri. Quasi tutti i feed danno solo titolo e sommario, e l'IA legge quelli.
+
+## Agenti IA
+
+Dentro Flashpoint c'è un server MCP. Si accende con il programma, si spegne quando lo chiudi e permette solo di leggere. In *Le tue scelte, Agenti IA* ci sono le istruzioni pronte da copiare; per Hermes, per esempio:
+
+```yaml
+mcp_servers:
+  flashpoint:
+    url: "http://127.0.0.1:8717/mcp"
+```
+
+| Strumento | Che cosa dà |
+| --- | --- |
+| `ultime_notizie` | le più importanti delle ultime ore o di un giorno, per argomento e regione |
+| `cerca_notizie` | ricerca negli ultimi 14 giorni, con sinonimi |
+| `leggi_notizia` | le versioni di tutte le testate, con i link |
+| `segnalate` | quello che hanno trovato le sentinelle, con il motivo |
+| `riepilogo_del_giorno` | il riepilogo già preparato |
+| `dati_dal_vivo` | terremoti, allerte, falle sfruttate, emergenze, cambi |
+| `argomenti_e_fonti` | che cosa c'è nell'archivio |
+| `chiedi`, `confronta_testate` | le due funzioni di Flashpoint, con la tua IA locale |
+
+- Versioni MCP: dalla 2024-11-05 alla 2026-07-28, trasporto HTTP.
+- Senza MCP: `http://127.0.0.1:8717/api/<strumento>`, descritto in `/openapi.json`.
+- Risponde solo al computer su cui gira e rifiuta le richieste delle pagine web. L'accesso dalla rete di casa si accende a parte e chiede una chiave, che viaggia in chiaro: non aprire la porta su Internet.
+- Titoli e sommari sono scritti da altri. Un agente che può anche agire (inviare, cancellare, eseguire comandi) dovrebbe chiedere conferma.
+- Le condizioni delle testate valgono anche per gli agenti: vedi *Fonti*.
 
 ## Fonti
 
@@ -88,7 +116,7 @@ Titoli e sommari appartengono alle testate. Alcune, come ANSA, permettono l'uso 
 
 ## Dove stanno i dati
 
-In `%APPDATA%\Flashpoint\notizie.db`: notizie per due settimane, giudizi delle sentinelle, scelte (anche la chiave dell'IA, non cifrata), riepiloghi. Nulla viene inviato altrove, a parte le richieste ai siti delle fonti, a GitHub per gli aggiornamenti e all'IA che scegli.
+In `%APPDATA%\Flashpoint\notizie.db`: notizie per due settimane, giudizi delle sentinelle, scelte (anche le chiavi dell'IA e degli agenti, non cifrate), riepiloghi. Nulla viene inviato altrove, a parte le richieste ai siti delle fonti, a GitHub per gli aggiornamenti e all'IA che scegli.
 
 ## Compilare
 

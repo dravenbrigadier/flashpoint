@@ -130,6 +130,7 @@ select,.campo{height:36px;background:var(--rialzo);border:1px solid var(--orlo);
 @media(max-width:900px){.risposta{grid-template-columns:1fr;gap:18px}}
 #ia{display:flex;align-items:center;gap:8px;height:36px;padding:0 8px;border-radius:4px;color:var(--cipria);font-size:.93rem}#ia:hover{background:var(--rialzo);color:var(--lume-c)}#ia .lume{width:8px;height:8px;box-shadow:none}
 .ia-stato{display:flex;align-items:flex-start;gap:14px;padding:16px 18px;margin:0 0 14px;background:var(--rialzo);border-radius:6px;max-width:760px}.ia-stato>.lume{margin-top:.5em}.ia-stato>div{flex:1;min-width:0}.ia-stato strong{font-size:1.12rem;font-weight:600}.ia-stato p{color:var(--cipria);margin-top:3px;line-height:1.45;overflow-wrap:anywhere}
+.scelta-a{display:inline-flex}.scelta-a button{height:34px}.codice{margin:0;padding:14px 16px;background:var(--rialzo);border-radius:6px;max-width:760px;font:.93rem/1.5 Consolas,ui-monospace,monospace;color:var(--carta);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .modulo{display:grid;gap:10px;max-width:760px}.voce{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:12px}.voce select{justify-self:start;max-width:100%}
 @media(max-width:1600px){.con-nuova #quando,.con-nuova #riepilogo span{display:none}}
 @media(max-width:1500px){#quando{display:none}#temi{gap:0}#temi button{padding:8px 6px 6px}#testata{padding-left:32px;gap:8px}.cerca input{width:120px}}

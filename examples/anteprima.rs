@@ -13,6 +13,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let m = Arc::new(Motore::apri(a[2].clone().into(), Box::new(Muta), a.get(3).cloned()).unwrap());
     let l = std::net::TcpListener::bind(format!("127.0.0.1:{}", a[1])).unwrap();
+    flashpoint::engine::agenti::regola(&m);
     let k = m.clone();
     std::thread::spawn(move || {
         let t = std::time::Instant::now();
@@ -25,7 +26,7 @@ fn main() {
         std::thread::spawn(move || servi(&m, s));
     }
 }
-fn servi(m: &Motore, mut s: std::net::TcpStream) {
+fn servi(m: &Arc<Motore>, mut s: std::net::TcpStream) {
     let mut r = BufReader::new(s.try_clone().unwrap());
     let (mut riga, mut n) = (String::new(), 0);
     let _ = r.read_line(&mut riga);
@@ -48,7 +49,7 @@ fn servi(m: &Motore, mut s: std::net::TcpStream) {
         let r = match c {
             "stato" => Ok(m.stato()),
             "aggiorna" => m.aggiorna().map(Value::Bool),
-            "metti_opzioni" => m.metti_opzioni(serde_json::from_value(v["opzioni"].clone()).unwrap()).map(|_| { m.cerca_ia(); m.stato() }),
+            "metti_opzioni" => m.metti_opzioni(serde_json::from_value(v["opzioni"].clone()).unwrap()).map(|_| { m.cerca_ia(); flashpoint::engine::agenti::regola(m); m.stato() }),
             "aggiungi_fonte" => m.aggiungi_fonte(&t("url"), &t("nome"), &t("tema"), &t("regione")).map(|f| json!(f)),
             "togli_fonte" => e(m.togli_fonte(&t("id"))),
             "dettagli" => { let _ = m.letta(&t("id")); m.dettagli(&t("id")) }

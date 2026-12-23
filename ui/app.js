@@ -194,6 +194,7 @@ addEventListener('keydown', e => {
 })
 ascolta('stato', carica)
 ascolta('avanzamento', v => { avanz = v; if (S) { S.in_corso = true; stato() } })
+ascolta('agenti', a => Pannelli.passoAgenti(a))
 ascolta('domanda', t => Pannelli.passoDomanda(t))
 ascolta('sentinelle', v => { if (S) { S.sentinelle_lette = [v.fatte, v.totale]; Pannelli.passoSentinelle() } })
 ascolta('riepilogo', t => { const p = $('#passo'); if (p) p.textContent = t + '.' })

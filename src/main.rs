@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Ponte tra la finestra e il motore.
-use flashpoint::engine::{ia, ragiona, tempo, update, Fonte, Motore, Opzioni, Res, Voce};
+use flashpoint::engine::{agenti, ia, ragiona, tempo, update, Fonte, Motore, Opzioni, Res, Voce};
 use serde_json::{json, Value};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -37,8 +37,10 @@ async fn metti_opzioni(m: M<'_>, opzioni: Opzioni) -> Res<Value> {
     let ia_cambiata = ia(&prima) != ia(&opzioni);
     let sentinelle_nuove = prima.sentinelle != opzioni.sentinelle;
     let mio = m.inner().clone();
+    let ag = mio.clone();
     let r = fuori(&m, move |m| {
         m.metti_opzioni(opzioni)?;
+        agenti::regola(&ag);
         if ia_cambiata {
             m.cerca_ia();
         }
@@ -208,6 +210,7 @@ fn main() {
             let (tx, rx) = channel();
             app.manage(m.clone());
             app.manage(Sveglia(Mutex::new(tx)));
+            agenti::regola(&m);
             std::thread::spawn(move || giro(m, rx));
             Ok(())
         })

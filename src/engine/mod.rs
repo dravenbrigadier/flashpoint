@@ -1,4 +1,5 @@
 //! Il motore: raccoglie, raggruppa, conserva. Non sa nulla della finestra.
+pub mod agenti;
 pub mod archivio;
 pub mod dati;
 pub mod feed;
@@ -68,6 +69,12 @@ pub struct Opzioni {
     pub ia_formato: String,
     pub traduci: bool,
     pub sentinelle: Vec<ragiona::Sentinella>,
+    /// Accesso per gli agenti IA
+    pub agenti: bool,
+    pub agenti_porta: u16,
+    /// Anche dagli altri computer di casa, con la chiave
+    pub agenti_rete: bool,
+    pub agenti_chiave: String,
     /// Ora del riepilogo automatico; 24 = mai
     pub ora_riepilogo: u32,
     /// Cerca da solo le nuove versioni del programma
@@ -77,7 +84,7 @@ pub struct Opzioni {
 }
 impl Default for Opzioni {
     fn default() -> Self {
-        Opzioni { temi_spenti: vec![], fonti_spente: vec![], fonti_mie: vec![], regioni: vec![], parole: vec![], escluse: vec![], minuti: 10, ia: true, ia_url: String::new(), ia_modello: String::new(), ia_chiave: String::new(), ia_formato: String::new(), traduci: true, sentinelle: vec![], ora_riepilogo: 20, aggiornamenti: true, testo: "normale".into() }
+        Opzioni { temi_spenti: vec![], fonti_spente: vec![], fonti_mie: vec![], regioni: vec![], parole: vec![], escluse: vec![], minuti: 10, ia: true, ia_url: String::new(), ia_modello: String::new(), ia_chiave: String::new(), ia_formato: String::new(), traduci: true, sentinelle: vec![], agenti: true, agenti_porta: agenti::PORTA, agenti_rete: false, agenti_chiave: String::new(), ora_riepilogo: 20, aggiornamenti: true, testo: "normale".into() }
     }
 }
 
@@ -101,6 +108,7 @@ pub struct Motore {
     letti: Mutex<(usize, usize)>,
     lettura_guasta: Mutex<String>,
     giudizi: RwLock<HashMap<(String, String), archivio::Giudizio>>,
+    agenti: agenti::Agenti,
     in_corso: AtomicBool,
     traduco: AtomicBool,
     /// Un riepilogo alla volta
@@ -133,7 +141,7 @@ impl Motore {
         let archivio = Archivio::apri(&cartella.join("notizie.db"))?;
         let opzioni = archivio.valore("opzioni").and_then(|v| serde_json::from_str(&v.0).ok()).unwrap_or_default();
         let api = prova.as_ref().map(|p| format!("{p}/gh")).unwrap_or_else(|| update::API.into());
-        let m = Motore { voce, cartella, archivio, rete: Rete::nuova(prova), api, opzioni: RwLock::new(opzioni), storie: RwLock::new(vec![]), ia: RwLock::new(None), ia_guasto: RwLock::new(None), ia_provata: AtomicI64::new(0), ia_giro: Mutex::new(()), parlo: AtomicUsize::new(0), sorveglio: AtomicBool::new(false), letti: Mutex::new((0, 0)), lettura_guasta: Mutex::new(String::new()), giudizi: RwLock::new(HashMap::new()), in_corso: AtomicBool::new(false), traduco: AtomicBool::new(false), scrivo: Mutex::new(()), aggiornato: Mutex::new(0) };
+        let m = Motore { voce, cartella, archivio, rete: Rete::nuova(prova), api, opzioni: RwLock::new(opzioni), storie: RwLock::new(vec![]), ia: RwLock::new(None), ia_guasto: RwLock::new(None), ia_provata: AtomicI64::new(0), ia_giro: Mutex::new(()), parlo: AtomicUsize::new(0), sorveglio: AtomicBool::new(false), letti: Mutex::new((0, 0)), lettura_guasta: Mutex::new(String::new()), giudizi: RwLock::new(HashMap::new()), agenti: Default::default(), in_corso: AtomicBool::new(false), traduco: AtomicBool::new(false), scrivo: Mutex::new(()), aggiornato: Mutex::new(0) };
         *m.aggiornato.lock().unwrap() = m.archivio.valore("aggiornato").map(|v| v.1).unwrap_or(0);
         *m.giudizi.write().unwrap() = m.archivio.giudizi().into_iter().map(|g| ((g.sentinella.clone(), g.articolo.clone()), g)).collect();
         m.ricalcola()?;
@@ -151,6 +159,10 @@ impl Motore {
         for l in [&mut o.parole, &mut o.escluse] {
             *l = l.iter().map(|p| p.trim().to_string()).filter(|p| p.chars().count() >= 2).collect();
             l.dedup();
+        }
+        o.agenti_porta = o.agenti_porta.max(1024);
+        if o.agenti_rete && o.agenti_chiave.len() < 32 {
+            o.agenti_chiave = agenti::nuova_chiave();
         }
         o.sentinelle.iter_mut().for_each(|s| s.testo = s.testo.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(240).collect());
         o.sentinelle.retain(|s| s.testo.chars().count() > 3);
@@ -226,6 +238,7 @@ impl Motore {
             "ia_guasto": *self.ia_guasto.read().unwrap(),
             "sentinelle_lette": *self.letti.lock().unwrap(),
             "sentinelle_errore": *self.lettura_guasta.lock().unwrap(),
+            "agenti": self.stato_agenti(),
             "ia_provata": self.ia_provata.load(SeqCst),
             "terremoti": self.dato::<Vec<dati::Terremoto>>("terremoti"),
             "allerte": self.dato::<dati::Allerte>("allerte"),
