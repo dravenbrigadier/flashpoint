@@ -62,6 +62,8 @@ impl Archivio {
              CREATE TABLE IF NOT EXISTS valori(chiave TEXT PRIMARY KEY, valore TEXT, quando INTEGER);
              CREATE TABLE IF NOT EXISTS riepiloghi(giorno TEXT PRIMARY KEY, contenuto TEXT);
              CREATE TABLE IF NOT EXISTS giudizi(sentinella TEXT, articolo TEXT, si INTEGER, motivo TEXT, n INTEGER, quando INTEGER, PRIMARY KEY(sentinella, articolo));
+             CREATE TABLE IF NOT EXISTS casi(id TEXT PRIMARY KEY, data INTEGER, contenuto TEXT, n INTEGER, quando INTEGER);
+             CREATE TABLE IF NOT EXISTS fili(id TEXT PRIMARY KEY, contenuto TEXT, quando INTEGER);
              CREATE TABLE IF NOT EXISTS lette(id TEXT PRIMARY KEY, quando INTEGER);",
         )
         .map_err(e)?;
@@ -130,6 +132,8 @@ impl Archivio {
         c.execute("DELETE FROM articoli WHERE data<?1", [ora - 14 * 86400]).map_err(e)?;
         c.execute("DELETE FROM lette WHERE quando<?1", [ora - 14 * 86400]).map_err(e)?;
         c.execute("DELETE FROM giudizi WHERE quando<?1", [ora - 14 * 86400]).map_err(e)?;
+        // Il registro cyber dura un anno; le notizie che non sono casi servono solo a non rileggerle
+        c.execute("DELETE FROM casi WHERE data<?1 OR (data<?2 AND contenuto LIKE '%\"tipo\":\"altro\"%')", [ora - 366 * 86400, ora - 14 * 86400]).map_err(e)?;
         c.execute("DELETE FROM valori WHERE chiave LIKE 'ia:%' AND quando<?1", [ora - 14 * 86400]).map(|_| ()).map_err(e)
     }
 
@@ -166,6 +170,42 @@ impl Archivio {
         let Ok(mut s) = c.prepare_cached("SELECT sentinella,articolo,si,motivo,n,quando FROM giudizi") else { return vec![] };
         let r = s.query_map([], |r| Ok(Giudizio { sentinella: r.get(0)?, articolo: r.get(1)?, si: r.get(2)?, motivo: r.get(3)?, n: r.get(4)?, quando: r.get(5)? }));
         r.map(|r| r.flatten().collect()).unwrap_or_default()
+    }
+
+    /// Casi della scheda cyber dal giorno `da`, con quante versioni aveva la notizia quando è stata letta
+    pub fn casi(&self, da: i64) -> Res<Vec<(super::cyber::Caso, i64)>> {
+        let c = self.0.lock().unwrap();
+        let mut s = c.prepare_cached("SELECT contenuto, n FROM casi WHERE data>=?1").map_err(e)?;
+        let r = s.query_map([da], |r| Ok((r.get::<_, String>(0)?, r.get(1)?))).map_err(e)?;
+        Ok(r.flatten().filter_map(|(v, n)| Some((serde_json::from_str(&v).ok()?, n))).collect())
+    }
+    pub fn metti_caso(&self, c: &super::cyber::Caso, n: i64, ora: i64) -> Res<()> {
+        let v = serde_json::to_string(c).map_err(|e| e.to_string())?;
+        self.0.lock().unwrap().execute("INSERT OR REPLACE INTO casi VALUES(?1,?2,?3,?4,?5)", params![c.id, c.data, v, n, ora]).map(|_| ()).map_err(e)
+    }
+    pub fn togli_caso(&self, id: &str) -> Res<()> {
+        self.0.lock().unwrap().execute("DELETE FROM casi WHERE id=?1", [id]).map(|_| ()).map_err(e)
+    }
+    pub fn primo_caso(&self) -> i64 {
+        self.0.lock().unwrap().query_row("SELECT COALESCE(MIN(data),0) FROM casi", [], |r| r.get(0)).unwrap_or(0)
+    }
+    pub fn fili(&self) -> Vec<super::vicende::Filo> {
+        let c = self.0.lock().unwrap();
+        let Ok(mut s) = c.prepare_cached("SELECT contenuto FROM fili ORDER BY id") else { return vec![] };
+        let r = s.query_map([], |r| r.get::<_, String>(0));
+        r.map(|r| r.flatten().filter_map(|v| serde_json::from_str(&v).ok()).collect()).unwrap_or_default()
+    }
+    pub fn metti_filo(&self, f: &super::vicende::Filo, ora: i64) -> Res<()> {
+        let v = serde_json::to_string(f).map_err(|e| e.to_string())?;
+        self.0.lock().unwrap().execute("INSERT OR REPLACE INTO fili VALUES(?1,?2,?3)", params![f.id, v, ora]).map(|_| ()).map_err(e)
+    }
+    pub fn togli_filo(&self, id: &str) -> Res<()> {
+        self.0.lock().unwrap().execute("DELETE FROM fili WHERE id=?1", [id]).map(|_| ()).map_err(e)
+    }
+    /// Quando l'utente ha aperto per l'ultima volta una di queste notizie
+    pub fn letta_il(&self, ids: &[String]) -> i64 {
+        let c = self.0.lock().unwrap();
+        ids.iter().filter_map(|i| c.query_row("SELECT quando FROM lette WHERE id=?1", [i], |r| r.get::<_, i64>(0)).optional().ok().flatten()).max().unwrap_or(0)
     }
 
     pub fn valore(&self, k: &str) -> Option<(String, i64)> {

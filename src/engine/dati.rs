@@ -154,10 +154,12 @@ pub fn leggi_allerte(t: &str) -> Res<Vec<Allerta>> {
 }
 
 /// CISA: vulnerabilità che qualcuno sta già sfruttando
-pub fn falle(r: &Rete) -> Res<Vec<Falla>> {
-    leggi_falle(&r.testo("https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json", "kev.json", 12 << 20)?)
+/// Le più recenti, da mostrare, e il catalogo intero, per riconoscere i codici nelle notizie
+pub fn falle(r: &Rete) -> Res<(Vec<Falla>, Vec<Falla>)> {
+    let tutte = leggi_catalogo(&r.testo("https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json", "kev.json", 12 << 20)?)?;
+    Ok((recenti(tutte.clone()), tutte))
 }
-pub fn leggi_falle(t: &str) -> Res<Vec<Falla>> {
+pub fn leggi_catalogo(t: &str) -> Res<Vec<Falla>> {
     let v: Value = serde_json::from_str(t).map_err(|_| "catalogo non leggibile")?;
     let s = |v: &Value| v.as_str().unwrap_or("").trim().to_string();
     let mut r: Vec<Falla> = v["vulnerabilities"]
@@ -170,11 +172,14 @@ pub fn leggi_falle(t: &str) -> Res<Vec<Falla>> {
         })
         .collect();
     r.sort_by(|a, b| b.data.cmp(&a.data).then(b.cve.cmp(&a.cve)));
+    Ok(r)
+}
+fn recenti(mut r: Vec<Falla>) -> Vec<Falla> {
     // Più falle dello stesso prodotto nello stesso giorno: basta la prima
     let mut visti = std::collections::HashSet::new();
     r.retain(|f| visti.insert((f.prodotto.clone(), f.data.clone())));
     r.truncate(20);
-    Ok(r)
+    r
 }
 
 /// Cambi di riferimento della BCE, con il confronto con il giorno lavorativo prima

@@ -50,6 +50,17 @@ E = [
 ("cyber","",3.7,4,["Falla critica in un router molto diffuso, aggiornamento urgente","Router vulnerabili: pubblicata la correzione"],"Il difetto permette di entrare senza password."),
 ("cyber","",7.9,2,["Ransomware contro un'azienda di logistica, servizi rallentati"],"L'azienda ha avviato le verifiche."),
 ("cyber-en","",2.6,4,["Browser maker ships emergency fix for actively exploited bug","Emergency browser update fixes exploited vulnerability"],"Users should restart to apply the patch."),
+("cyber","",5.1,4,["Attacco hacker all'Ospedale San Galdino, prenotazioni ferme","Ospedale San Galdino bloccato dagli hacker, chiesto un riscatto"],"Il gruppo NeroLupo rivendica l'attacco e chiede un riscatto. Visite rinviate a Cremona."),
+("cyber","",52,3,["Ospedale San Galdino, attacco informatico: computer fuori uso","Blackout informatico all'Ospedale San Galdino"],"I tecnici parlano di un attacco informatico. Pronto soccorso regolare."),
+("cyber","",76,2,["Falla CVE-2024-3400 nei firewall, tornano gli attacchi"],"Chi non ha aggiornato rischia accessi abusivi."),
+("cyber","",98,2,["Arrestati a Bari due uomini per truffe online agli anziani"],"L'indagine della polizia postale è durata sei mesi."),
+("cyber","",30,1,["Cybersicurezza, al via il corso gratuito per le imprese"],"Iscrizioni aperte fino a gennaio."),
+("cyber-en","",20,3,["Harbor Freight Lines hit by ransomware, deliveries delayed","Ransomware gang claims attack on Harbor Freight Lines"],"The Graypine group says it stole company data."),
+("politica","",55,6,["Manovra, il Senato avvia l'esame: voto finale previsto prima di Natale","Senato, manovra in Aula: il voto finale atteso il 23"],"I capigruppo avevano fissato il voto prima delle feste."),
+("politica","",101,4,["Manovra, via libera della commissione al Senato","Senato, la commissione approva la manovra"],"Il testo passa in Aula con centoventi modifiche."),
+("politica","",80,3,["Senato, polemica sul nuovo regolamento delle visite"],"Le scolaresche potranno entrare solo due giorni."),
+("mondo","",9.2,4,["Lisbona, inaugurato il nuovo ponte ferroviario sul Tago","Portogallo, apre il ponte ferroviario di Lisbona"],"I primi treni passano da oggi."),
+("mondo-en","",6.4,4,["Ferry strike strands thousands on Tasmania's coast","Thousands stranded as Tasmania ferry strike continues"],"Talks between unions and the operator resume on Monday."),
 ("tecnologia","",2.8,4,["Spazio, partito il satellite italiano che misura i ghiacci","In orbita il satellite italiano per i ghiacci"],"La missione durerà cinque anni."),
 ("tecnologia","",6.0,3,["Batterie, una nuova cella si ricarica in nove minuti"],"I test sono stati condotti in laboratorio."),
 ("tecnologia","",9.4,2,["Intelligenza artificiale, le regole europee dal 2027"],"Le aziende hanno un anno per adeguarsi."),
@@ -121,7 +132,7 @@ def servi(d, porta):
             if "Prepari la ricerca" in sis:
                 d=t.split("Domanda:")[-1].strip(); w=[x.strip("?.,:") for x in d.split() if len(x)>4 and x.lower() not in ("quali","questa","settimana","successo","notizie","giorni","italia","oggi?","sappiamo")]
                 r="Ecco il piano:\n```json\n"+json.dumps({"domanda":d,"concetti":[] if "oggi" in d else [w or ["x"]],"dal":None,"al":None},ensure_ascii=False)+"\n```"
-            elif "notizie numerate" in sis:
+            elif "notizie numerate" in sis and "Compili" not in sis:
                 import re
                 v=re.findall(r"^\[(\d+)\] ([^,]+), [^:]*:\d\d: ([^\n.]+)",t,re.M)
                 r="NON TROVATO" if "marziani" in t else " ".join(f"{x[2]} [{x[0]}]." for x in v[:3])+"\n"+(f"Secondo il commissario Zanardelli i danni superano i 987 milioni [{v[0][0]}]. " if v else "")+"La situazione resta incerta."
@@ -130,6 +141,29 @@ def servi(d, porta):
             elif "Decidi se una notizia" in sis: r="NO: riguarda i browser" if "browser" in t.lower() else "SI: parla di un attacco o di una falla che riguarda chi vive in Italia"
             elif "Confronti come testate" in sis:
                 r=json.dumps({"comune":[{"testo":"La scossa è di magnitudo 2.4","fonti":[1,2,3]}],"solo":[{"testo":"L'epicentro è a Pozzuoli","fonti":[2]},{"testo":"I morti sono 12","fonti":[1]}],"contrasti":[{"su":"Dove","versioni":[{"dice":"ai Campi Flegrei","fonti":[1]},{"dice":"a Pozzuoli","fonti":[2,3]}]}]},ensure_ascii=False)
+            elif "Compili un registro" in sis:
+                v=[]
+                for l in t.strip().split("\n"):
+                    n,x=l.split(". ",1); b=x.lower(); o={"n":int(n),"tipo":"altro","colpito":"","settore":"","attore":"","metodo":""}
+                    if "san galdino" in b: o.update(tipo="attacco",colpito="Ospedale San Galdino",settore="sanità",attore="NeroLupo" if "nerolupo" in b else "LockBit",metodo="ransomware")
+                    elif "harbor" in b: o.update(tipo="attacco",colpito="Harbor Freight Lines",settore="trasporti",attore="Graypine",metodo="ransomware")
+                    elif "logistica" in b: o.update(tipo="attacco",colpito="un'azienda di logistica",settore="trasporti",metodo="ransomware")
+                    elif "router" in b or "cve-" in b or "browser" in b: o.update(tipo="falla",settore="tecnologia",metodo="sfruttamento di una falla")
+                    elif "arrestati" in b: o.update(tipo="indagine",settore="cittadini",metodo="phishing")
+                    elif "sms" in b: o.update(tipo="truffa",settore="cittadini",metodo="phishing")
+                    v.append(o)
+                r="Ecco:\n"+json.dumps(v,ensure_ascii=False)
+            elif "Ricostruisci come si sviluppa" in sis:
+                p=t.split("Altre notizie:")[0].lower(); k=next((k for k in ("manovra","san galdino","tregua","neve") if k in p),"zzz")
+                r="\n".join(l.split(".")[0] for l in t.split("Altre notizie:")[1].strip().split("\n") if k in l.lower()) or "NESSUNA"
+            elif "a chi si era fermato" in sis:
+                import re
+                n=re.findall(r"^\[(\d+)\]",t.split("Notizie nuove:")[1],re.M); r=f"Il voto finale slitta al 28 dicembre [{n[0]}]. Il ministro Zanardelli si dimette [{n[0]}]."
+            elif "racconta lo stesso fatto" in sis:
+                import re
+                r="\n".join(f"{n} {'NO' if any(k in x.lower() for k in ('tasmania','nairobi','lisbona')) else 'SI'}" for n,x in re.findall(r"^(\d+)\. (.+)$",t,re.M))
+            elif "parole chiave in inglese" in sis:
+                r="\n".join(l.split(".")[0]+". "+("Lisbon, railway, bridge, Tagus" if "Lisbona" in l else "talks, summit, Brussels, funds") for l in t.strip().split("\n"))
             elif t.startswith("1."): r="\n".join(f"{l.split('.')[0]}. [tradotto] {l.split('. ',1)[1]}" for l in t.strip().split("\n"))
             else: r="<think>ragiono</think>Testo di prova scritto dal finto servizio di IA: riprende la notizia in poche frasi, senza aggiungere nulla che non sia nelle fonti. Serve solo a controllare come si legge nella pagina."
             s.ok({"choices":[{"message":{"content":r}}]})

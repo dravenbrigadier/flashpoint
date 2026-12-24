@@ -19,7 +19,7 @@ fn main() {
         let t = std::time::Instant::now();
         println!("raccolta: {:?} in {:?}", k.aggiorna(), t.elapsed());
         println!("ia: {:?}, tradotti: {:?}", k.cerca_ia(), k.traduci());
-        loop { std::thread::sleep(std::time::Duration::from_secs(5)); k.ritenta_ia(); let _ = k.sorveglia(); }
+        loop { std::thread::sleep(std::time::Duration::from_secs(5)); k.ritenta_ia(); let _ = k.sorveglia(); let _ = k.aggiorna_fili(); let _ = k.leggi_casi(); }
     });
     for s in l.incoming().flatten() {
         let m = m.clone();
@@ -52,7 +52,12 @@ fn servi(m: &Arc<Motore>, mut s: std::net::TcpStream) {
             "metti_opzioni" => m.metti_opzioni(serde_json::from_value(v["opzioni"].clone()).unwrap()).map(|_| { m.cerca_ia(); flashpoint::engine::agenti::regola(m); m.stato() }),
             "aggiungi_fonte" => m.aggiungi_fonte(&t("url"), &t("nome"), &t("tema"), &t("regione")).map(|f| json!(f)),
             "togli_fonte" => e(m.togli_fonte(&t("id"))),
-            "dettagli" => { let _ = m.letta(&t("id")); m.dettagli(&t("id")) }
+            "dettagli" => { let r = m.dettagli(&t("id")); let _ = m.letta(&t("id")); r }
+            "filo" => m.filo(&t("id"), v["da"].as_i64().unwrap_or(0)),
+            "segui" => m.segui(&t("id"), v["si"] == true).map(|_| m.stato()),
+            "fili" => m.fili(true),
+            "casi" => m.casi(v["giorni"].as_i64().unwrap_or(30)),
+            "angoli" => m.angoli(v["rifai"] == true),
             "riassumi" => m.riassumi(&t("id")).map(Value::String),
             "cerca_aggiornamento" => m.cerca_aggiornamento(v["daSolo"] == true).map(|u| json!(u)),
             "appena_aggiornato" => Ok(json!(m.appena_aggiornato())),

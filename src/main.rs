@@ -65,8 +65,10 @@ async fn togli_fonte(m: M<'_>, id: String) -> Res<()> {
 #[tauri::command]
 async fn dettagli(m: M<'_>, id: String) -> Res<Value> {
     fuori(&m, move |m| {
+        // Prima si guarda quando era stata letta, poi si segna la lettura di adesso
+        let r = m.dettagli(&id);
         let _ = m.letta(&id);
-        m.dettagli(&id)
+        r
     })
     .await?
 }
@@ -85,6 +87,26 @@ async fn confronta(m: M<'_>, id: String) -> Res<Value> {
 #[tauri::command]
 async fn non_c_entra(m: M<'_>, id: String, testo: String) -> Res<Value> {
     fuori(&m, move |m| m.non_c_entra(&id, &testo).map(|_| m.stato())).await?
+}
+#[tauri::command]
+async fn filo(m: M<'_>, id: String, da: i64) -> Res<Value> {
+    fuori(&m, move |m| m.filo(&id, da)).await?
+}
+#[tauri::command]
+async fn segui(m: M<'_>, id: String, si: bool) -> Res<Value> {
+    fuori(&m, move |m| m.segui(&id, si).map(|_| m.stato())).await?
+}
+#[tauri::command]
+async fn fili(m: M<'_>) -> Res<Value> {
+    fuori(&m, |m| m.fili(true)).await?
+}
+#[tauri::command]
+async fn casi(m: M<'_>, giorni: i64) -> Res<Value> {
+    fuori(&m, move |m| m.casi(giorni)).await?
+}
+#[tauri::command]
+async fn angoli(m: M<'_>, rifai: bool) -> Res<Value> {
+    fuori(&m, move |m| m.angoli(rifai)).await?
 }
 #[tauri::command]
 async fn cerca_ia(m: M<'_>) -> Res<Value> {
@@ -162,6 +184,8 @@ fn giro(m: Arc<Motore>, rx: std::sync::mpsc::Receiver<()>) {
             std::thread::spawn(move || {
                 let _ = t.traduci();
                 let _ = t.sorveglia();
+                let _ = t.aggiorna_fili();
+                let _ = t.leggi_casi();
                 if t.riepilogo_automatico() {
                     t.voce.emetti("riepilogo_pronto", json!(null));
                 }
@@ -214,7 +238,7 @@ fn main() {
             std::thread::spawn(move || giro(m, rx));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![stato, aggiorna, metti_opzioni, aggiungi_fonte, togli_fonte, dettagli, riassumi, domanda, confronta, non_c_entra, cerca_ia, trova_ia, prova_ia, riepilogo, apri, apri_ente, cerca_aggiornamento, appena_aggiornato, installa_aggiornamento])
+        .invoke_handler(tauri::generate_handler![stato, aggiorna, metti_opzioni, aggiungi_fonte, togli_fonte, dettagli, riassumi, domanda, confronta, non_c_entra, filo, segui, fili, casi, angoli, cerca_ia, trova_ia, prova_ia, riepilogo, apri, apri_ente, cerca_aggiornamento, appena_aggiornato, installa_aggiornamento])
         .run(tauri::generate_context!());
     if let Err(e) = r {
         eprintln!("Flashpoint non si avvia: {e}");

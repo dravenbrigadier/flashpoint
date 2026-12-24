@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/copertina.jpg" alt="Flashpoint" width="100%"></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/versione-0.6.0-ff5b45?style=for-the-badge&labelColor=14100f" alt="versione 0.4.0">
+  <img src="https://img.shields.io/badge/versione-0.7.0-ff5b45?style=for-the-badge&labelColor=14100f" alt="versione 0.7.0">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-b07b45?style=for-the-badge&labelColor=14100f" alt="Windows 10 | 11">
   <img src="https://img.shields.io/badge/Rust-Tauri%202-b07b45?style=for-the-badge&labelColor=14100f&logo=rust&logoColor=white" alt="Rust, Tauri 2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licenza-MIT-b07b45?style=for-the-badge&labelColor=14100f" alt="MIT"></a>
@@ -49,7 +49,10 @@ Le notizie e le testate nelle immagini sono inventate.
 - **Chiedi alle notizie**: scrivi una domanda nella casella *Cerca* e premi Invio. L'IA locale cerca nelle ultime due settimane e risponde citando gli articoli.
 - **Sentinelle**: descrivi a parole che cosa vuoi tenere d'occhio. L'IA legge ogni notizia, segnala quelle giuste in *Per me* e dice perché.
 - **Confronto tra testate**: che cosa dicono in comune, che cosa riporta una sola e dove non coincidono.
-- **IA locale, se c'è**: serve per le tre funzioni qui sopra, per i riassunti, l'apertura del riepilogo e la traduzione dei titoli. Va bene qualunque servizio con endpoint OpenAI o Anthropic, come Basalt, Strata, Ollama e LM Studio. Senza, funziona tutto il resto.
+- **Scheda cyber**: un registro che dura un anno. Chi è stato colpito, in quale settore, da chi, come, con quale falla, e se la falla è nel catalogo CISA di quelle già sfruttate.
+- **Il filo della storia**: come una vicenda si è sviluppata negli ultimi 14 giorni e che cosa c'è di nuovo da quando l'hai letta. Se segui una storia, gli sviluppi si aggiungono da soli e restano finché vuoi.
+- **Angoli ciechi**: le notizie dal mondo raccontate solo dalla stampa estera o solo da quella italiana, tra le testate che Flashpoint legge.
+- **IA locale, se c'è**: serve per le funzioni qui sopra che la nominano, per la scheda cyber e gli angoli ciechi, per i riassunti, l'apertura del riepilogo e la traduzione dei titoli. Va bene qualunque servizio con endpoint OpenAI o Anthropic, come Basalt, Strata, Ollama e LM Studio. Senza, funziona tutto il resto.
 - **Accesso per gli agenti IA**: Hermes, Claude Code e gli altri agenti leggono le notizie raccolte, con MCP o con semplici richieste HTTP.
 - **Aggiornamento**: il programma cerca le nuove versioni una volta al giorno, controlla l'impronta del file, si aggiorna e si riapre. Si può spegnere.
 
@@ -68,7 +71,7 @@ In *Le tue scelte, IA locale* premi *Cerca su questo computer*: Flashpoint guard
 
 ### Come si controlla l'IA
 
-L'IA può sbagliare, quindi il programma ricontrolla senza usarla. Nelle risposte sottolinea le frasi senza fonte e quelle con numeri o nomi che non compaiono negli articoli citati. Nel confronto le scarta. Il controllo non vede tutto: un fatto riportato male con parole e numeri giusti passa. Per le fonti in inglese si controllano solo i numeri. Quasi tutti i feed danno solo titolo e sommario, e l'IA legge quelli.
+L'IA può sbagliare, quindi il programma ricontrolla senza usarla. Nelle risposte sottolinea le frasi senza fonte e quelle con numeri o nomi che non compaiono negli articoli citati. Nel confronto e nelle novità di una storia le scarta. Nella scheda cyber toglie i nomi che nel testo non ci sono e lascia il campo vuoto. I passi di una storia sono titoli delle testate, mai riscritti. Il controllo non vede tutto: un fatto riportato male con parole e numeri giusti passa. Per le fonti in inglese si controllano solo i numeri. Quasi tutti i feed danno solo titolo e sommario, e l'IA legge quelli.
 
 ## Agenti IA
 
@@ -88,8 +91,11 @@ mcp_servers:
 | `segnalate` | quello che hanno trovato le sentinelle, con il motivo |
 | `riepilogo_del_giorno` | il riepilogo già preparato |
 | `dati_dal_vivo` | terremoti, allerte, falle sfruttate, emergenze, cambi |
+| `casi_cyber` | la scheda cyber, per periodo e tipo |
+| `storie_seguite` | le vicende che segui, con gli sviluppi nuovi |
 | `argomenti_e_fonti` | che cosa c'è nell'archivio |
-| `chiedi`, `confronta_testate` | le due funzioni di Flashpoint, con la tua IA locale |
+| `filo_della_storia` | i passi di una vicenda e le novità; meglio con l'IA locale |
+| `chiedi`, `confronta_testate`, `angoli_ciechi` | le funzioni di Flashpoint che usano la tua IA locale |
 
 - Versioni MCP: dalla 2024-11-05 alla 2026-07-28, trasporto HTTP.
 - Senza MCP: `http://127.0.0.1:8717/api/<strumento>`, descritto in `/openapi.json`.

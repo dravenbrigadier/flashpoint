@@ -8,7 +8,7 @@ const testate = n => n === 1 ? 'una testata' : n + ' testate'
 const dove = s => s.luogo || s.regione || TEMI[s.tema]
 function meta(s, conOra = true) {
   const f = s.testate === 1 ? s.versioni[0].testata : s.testate + ' fonti'
-  return el('div', { class: 'meta' }, s.seguita && tema !== 'perme' ? el('span', { class: 'seguita' }, s.sentinelle.length ? 'Sentinella. ' : 'Seguita. ') : null, [dove(s), f, conOra && fa(s.data)].filter(Boolean).join(', '))
+  return el('div', { class: 'meta' }, s.seguita && tema !== 'perme' ? el('span', { class: 'seguita' }, s.sentinelle.length ? 'Sentinella. ' : s.filo ? 'Storia seguita. ' : 'Seguita. ') : null, [dove(s), f, conOra && fa(s.data)].filter(Boolean).join(', '))
 }
 function storia(s, tipo = '') {
   return el('button', { class: `storia ${tipo} ${s.letta ? 'letta' : ''}`, 'data-id': s.id, onclick: () => Pannelli.scheda(s) },
@@ -41,6 +41,10 @@ function mostra() {
   $$('[data-vista]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.vista === vista)); b.disabled = !!parola })
   $('#strati').hidden = mondo
   $$('[data-strato]').forEach(b => b.setAttribute('aria-pressed', String(!!strati[b.dataset.strato])))
+  // Le pagine speciali stanno accanto all'argomento a cui appartengono
+  const seguite = S.fili.length, novita = S.fili.reduce((n, f) => n + f.nuove, 0)
+  $('#pagine').replaceChildren(...[tema === 'cyber' && ['Scheda cyber', () => Pannelli.cyber()], ['tutto', 'mondo'].includes(tema) && !spenti.includes('mondo') && ['Angoli ciechi', () => Pannelli.angoli()],
+    seguite && ['tutto', 'perme'].includes(tema) && [novita ? `Storie seguite (${novita})` : 'Storie seguite', () => Pannelli.fili()]].filter(Boolean).map(([n, f]) => el('button', { onclick: f }, n)))
   $('#filtro').replaceChildren(...regione ? [el('button', { title: 'Torna a tutte le regioni', onclick: () => { regione = ''; mostra() } }, regione, svg('m5 5 10 10M15 5 5 15'))] : [])
 
   // Il piede per primo: la sua altezza decide quanto spazio resta alle colonne
@@ -83,7 +87,7 @@ function adatta(pila) {
 }
 function vuoto() {
   if (S.in_corso && !S.storie.length) return el('div', { class: 'niente' }, el('h3', null, 'Raccolgo le prime notizie'), el('p', null, 'La prima volta serve circa un minuto. Compariranno qui man mano che le fonti rispondono.'))
-  if (tema === 'perme' && !S.opzioni.regioni.length && !S.opzioni.parole.length && !S.opzioni.sentinelle.length) return el('div', { class: 'niente' }, el('h3', null, 'Qui trovi solo quello che segui'), el('p', null, 'Scegli le regioni e le parole che ti interessano, o descrivi un argomento all’IA locale: le notizie giuste arrivano qui e salgono in prima pagina.'), el('button', { class: 'pieno', onclick: () => Pannelli.scelte('interessi') }, 'Scegli cosa seguire'))
+  if (tema === 'perme' && !S.opzioni.regioni.length && !S.opzioni.parole.length && !S.opzioni.sentinelle.length && !S.fili.length) return el('div', { class: 'niente' }, el('h3', null, 'Qui trovi solo quello che segui'), el('p', null, 'Scegli le regioni e le parole che ti interessano, o descrivi un argomento all’IA locale: le notizie giuste arrivano qui e salgono in prima pagina.'), el('button', { class: 'pieno', onclick: () => Pannelli.scelte('interessi') }, 'Scegli cosa seguire'))
   if (!S.storie.length) return el('div', { class: 'niente' }, el('h3', null, 'Nessuna notizia'), el('p', null, 'Nessuna fonte ha risposto. Controlla la connessione a Internet, poi riprova.'), el('button', { class: 'pieno', onclick: aggiorna }, 'Riprova'))
   if (tema === 'perme' && !parola && !regione) return el('div', { class: 'niente' }, el('h3', null, 'Ancora niente per te'), el('p', null, S.sentinelle_lette?.[1] ? 'L’IA sta leggendo le notizie per le tue sentinelle.' : 'Nelle ultime 48 ore nessuna notizia riguarda quello che segui.'))
   return el('div', { class: 'niente' }, el('h3', null, 'Nessuna notizia con questi filtri'), el('p', null, parola ? `Nelle ultime 48 ore nessuno ha scritto di “${parola}”.` : 'Prova con un altro argomento o torna a tutte le regioni.'))
@@ -195,6 +199,8 @@ addEventListener('keydown', e => {
 ascolta('stato', carica)
 ascolta('avanzamento', v => { avanz = v; if (S) { S.in_corso = true; stato() } })
 ascolta('agenti', a => Pannelli.passoAgenti(a))
+ascolta('casi', () => Pannelli.passoCasi())
+ascolta('angoli', t => Pannelli.passoAngoli(t))
 ascolta('domanda', t => Pannelli.passoDomanda(t))
 ascolta('sentinelle', v => { if (S) { S.sentinelle_lette = [v.fatte, v.totale]; Pannelli.passoSentinelle() } })
 ascolta('riepilogo', t => { const p = $('#passo'); if (p) p.textContent = t + '.' })

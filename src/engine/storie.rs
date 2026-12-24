@@ -35,6 +35,8 @@ pub struct Storia {
     pub letta: bool,
     /// Sentinelle che l'hanno riconosciuta
     pub sentinelle: Vec<super::ragiona::Segnale>,
+    /// La storia seguita a cui appartiene
+    pub filo: String,
     pub versioni: Vec<Versione>,
 }
 
@@ -49,7 +51,7 @@ const SOGLIA: f64 = 0.34;
 const UNIONE: f64 = 0.36;
 
 /// Parole che nelle notizie tornano ogni giorno: da sole non dicono che il fatto è lo stesso
-fn frequenti() -> &'static HashSet<String> {
+pub(super) fn frequenti() -> &'static HashSet<String> {
     static F: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
     // Anche i nomi di città e regioni: nello stesso posto succedono fatti diversi
     F.get_or_init(|| radici(&(super::luoghi::capoluoghi() + " anziani casa morti vittima vittime uomo donna ragazzo ragazza strada notte auto figlio padre madre governo decreto approva approvato legge ministro presidente premier elezioni voto terremoto scossa magnitudo incendio fiamme incidente morto morta morti muore ferito feriti arrestato arrestati arresto indagato polizia carabinieri procura processo condannato sciopero mezzi treni maltempo allerta meteo neve pioggia vento scuola ospedale guerra attacco missili droni accordo borsa prezzi tassi milioni miliardi euro serie partita vince batte gol squadra italia italiano roma milano napoli torino trump russia ucraina israele gaza natale capodanno")).into_iter().collect())
@@ -332,6 +334,7 @@ pub fn costruisci(v: &[Articolo], ora: i64, g: &Gusti) -> Vec<Storia> {
                 letta: a.iter().any(|x| g.lette.contains(&x.id)),
                 versioni,
                 sentinelle: vec![],
+                filo: String::new(),
             })
         })
         .collect();

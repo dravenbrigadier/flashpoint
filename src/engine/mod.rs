@@ -1,6 +1,7 @@
 //! Il motore: raccoglie, raggruppa, conserva. Non sa nulla della finestra.
 pub mod agenti;
 pub mod archivio;
+pub mod cyber;
 pub mod dati;
 pub mod feed;
 pub mod ia;
@@ -14,6 +15,7 @@ pub mod temi;
 pub mod tempo;
 pub mod testo;
 pub mod update;
+pub mod vicende;
 
 use archivio::{Archivio, Articolo};
 use rete::{Esito, Marca, Rete};
@@ -109,6 +111,10 @@ pub struct Motore {
     lettura_guasta: Mutex<String>,
     giudizi: RwLock<HashMap<(String, String), archivio::Giudizio>>,
     agenti: agenti::Agenti,
+    casi_giro: AtomicBool,
+    /// Notizie cyber lette in questo giro, sul totale, e l'ultimo errore
+    casi_stato: Mutex<(usize, usize, String)>,
+    angoli_giro: Mutex<()>,
     in_corso: AtomicBool,
     traduco: AtomicBool,
     /// Un riepilogo alla volta
@@ -141,7 +147,7 @@ impl Motore {
         let archivio = Archivio::apri(&cartella.join("notizie.db"))?;
         let opzioni = archivio.valore("opzioni").and_then(|v| serde_json::from_str(&v.0).ok()).unwrap_or_default();
         let api = prova.as_ref().map(|p| format!("{p}/gh")).unwrap_or_else(|| update::API.into());
-        let m = Motore { voce, cartella, archivio, rete: Rete::nuova(prova), api, opzioni: RwLock::new(opzioni), storie: RwLock::new(vec![]), ia: RwLock::new(None), ia_guasto: RwLock::new(None), ia_provata: AtomicI64::new(0), ia_giro: Mutex::new(()), parlo: AtomicUsize::new(0), sorveglio: AtomicBool::new(false), letti: Mutex::new((0, 0)), lettura_guasta: Mutex::new(String::new()), giudizi: RwLock::new(HashMap::new()), agenti: Default::default(), in_corso: AtomicBool::new(false), traduco: AtomicBool::new(false), scrivo: Mutex::new(()), aggiornato: Mutex::new(0) };
+        let m = Motore { voce, cartella, archivio, rete: Rete::nuova(prova), api, opzioni: RwLock::new(opzioni), storie: RwLock::new(vec![]), ia: RwLock::new(None), ia_guasto: RwLock::new(None), ia_provata: AtomicI64::new(0), ia_giro: Mutex::new(()), parlo: AtomicUsize::new(0), sorveglio: AtomicBool::new(false), letti: Mutex::new((0, 0)), lettura_guasta: Mutex::new(String::new()), giudizi: RwLock::new(HashMap::new()), agenti: Default::default(), casi_giro: AtomicBool::new(false), casi_stato: Mutex::new((0, 0, String::new())), angoli_giro: Mutex::new(()), in_corso: AtomicBool::new(false), traduco: AtomicBool::new(false), scrivo: Mutex::new(()), aggiornato: Mutex::new(0) };
         *m.aggiornato.lock().unwrap() = m.archivio.valore("aggiornato").map(|v| v.1).unwrap_or(0);
         *m.giudizi.write().unwrap() = m.archivio.giudizi().into_iter().map(|g| ((g.sentinella.clone(), g.articolo.clone()), g)).collect();
         m.ricalcola()?;
@@ -239,6 +245,7 @@ impl Motore {
             "sentinelle_lette": *self.letti.lock().unwrap(),
             "sentinelle_errore": *self.lettura_guasta.lock().unwrap(),
             "agenti": self.stato_agenti(),
+            "fili": self.fili_salvati().iter().map(|f| json!({ "id": f.id, "nuove": f.passi.iter().filter(|p| p.data > f.visto).count() })).collect::<Vec<_>>(),
             "ia_provata": self.ia_provata.load(SeqCst),
             "terremoti": self.dato::<Vec<dati::Terremoto>>("terremoti"),
             "allerte": self.dato::<dati::Allerte>("allerte"),
@@ -340,7 +347,15 @@ impl Motore {
         std::thread::scope(|s| {
             s.spawn(|| self.vivo("terremoti", 5, dati::terremoti));
             s.spawn(|| self.vivo("allerte", 60, dati::allerte));
-            s.spawn(|| self.vivo("falle", 360, dati::falle));
+            s.spawn(|| {
+                // Il file è uno solo: se manca il catalogo si riscarica subito
+                let minuti = if self.archivio.valore("dati:catalogo").is_some() { 360 } else { 0 };
+                self.vivo("falle", minuti, |r| {
+                    let (recenti, tutte) = dati::falle(r)?;
+                    self.archivio.metti_valore("dati:catalogo", &serde_json::to_string(&tutte).map_err(|e| e.to_string())?, tempo::adesso())?;
+                    Ok(recenti)
+                })
+            });
             s.spawn(|| self.vivo("cambi", 180, dati::cambi));
             s.spawn(|| self.vivo("disastri", 30, dati::disastri));
         });
@@ -390,7 +405,8 @@ impl Motore {
         Ok(())
     }
     pub fn link(&self, id: &str) -> Res<String> {
-        self.archivio.link(id).filter(|l| l.starts_with("https://") || l.starts_with("http://")).ok_or_else(|| "L'indirizzo dell'articolo non è valido.".into())
+        // Le storie seguite e il registro cyber durano più dell'archivio
+        self.archivio.link(id).or_else(|| self.fili_salvati().into_iter().flat_map(|f| f.passi).find(|p| p.id == id).map(|p| p.link)).or_else(|| self.archivio.casi(0).ok()?.into_iter().find(|c| c.0.id == id).map(|c| c.0.link)).filter(|l| l.starts_with("https://") || l.starts_with("http://")).ok_or_else(|| "L'indirizzo dell'articolo non è valido.".into())
     }
     fn storia(&self, id: &str) -> Res<Storia> {
         self.storie.read().unwrap().iter().find(|s| s.id == id || s.versioni.iter().any(|v| v.id == id)).cloned().ok_or_else(|| "Questa notizia non è più in prima pagina.".into())
@@ -408,9 +424,10 @@ impl Motore {
     /// Sommari delle singole versioni, per la scheda della notizia
     pub fn dettagli(&self, id: &str) -> Res<Value> {
         let s = self.storia(id)?;
+        let letta_il = self.archivio.letta_il(&s.versioni.iter().map(|v| v.id.clone()).chain([s.id.clone()]).collect::<Vec<_>>());
         let art = self.archivio.articoli(s.inizio - 1, s.data + 1)?;
         let v: Vec<Value> = s.versioni.iter().filter_map(|v| art.iter().find(|a| a.id == v.id)).map(|a| json!({ "id": a.id, "testata": a.testata, "titolo": a.titolo, "sommario": testo::senza_coda(&a.sommario), "data": a.data, "lingua": a.lingua })).collect();
-        Ok(json!({ "versioni": v, "riassunto": self.archivio.valore(&chiave_ia(&s)).map(|x| x.0), "confronto": self.confronto_pronto(&s) }))
+        Ok(json!({ "versioni": v, "riassunto": self.archivio.valore(&chiave_ia(&s)).map(|x| x.0), "confronto": self.confronto_pronto(&s), "letta_il": letta_il }))
     }
 
     // ---- IA locale ----

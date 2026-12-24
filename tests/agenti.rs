@@ -40,7 +40,7 @@ fn versioni_vecchie_e_nuova() {
     assert_eq!((s, r["result"]["protocolVersion"].as_str()), (200, Some("2025-06-18")));
     assert_eq!(mcp(p, "", json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).0, 202);
     let (_, r) = mcp(p, "\r\nMCP-Protocol-Version: 2025-06-18", json!({ "jsonrpc": "2.0", "id": "a", "method": "tools/list" }));
-    assert_eq!((r["id"].as_str(), r["result"]["tools"].as_array().unwrap().len(), r["result"]["ttlMs"].is_null()), (Some("a"), 9, true));
+    assert_eq!((r["id"].as_str(), r["result"]["tools"].as_array().unwrap().len(), r["result"]["ttlMs"].is_null()), (Some("a"), 13, true));
     // Senza sessioni
     let meta = |v: &str| json!({ "io.modelcontextprotocol/protocolVersion": v, "io.modelcontextprotocol/clientCapabilities": {}, "io.modelcontextprotocol/clientInfo": { "name": "Agente nuovo" } });
     let testa = |v: &str, me: &str| format!("\r\nMCP-Protocol-Version: {v}\r\nMcp-Method: {me}");
@@ -77,7 +77,7 @@ fn http_semplice_e_spegnimento() {
     let mut o = m.opzioni();
     o.ia_chiave = "SEGRETISSIMA".into();
     m.metti_opzioni(o).unwrap();
-    for t in ["ultime_notizie", "segnalate", "riepilogo_del_giorno", "dati_dal_vivo", "argomenti_e_fonti", "chiedi?domanda=ciao"] {
+    for t in ["ultime_notizie", "segnalate", "riepilogo_del_giorno", "dati_dal_vivo", "argomenti_e_fonti", "casi_cyber", "storie_seguite", "angoli_ciechi", "chiedi?domanda=ciao"] {
         assert!(!manda(p, &format!("GET /api/{t} HTTP/1.1"), "").1.contains("SEGRETISSIMA"));
     }
     // Cambio di porta e spegnimento

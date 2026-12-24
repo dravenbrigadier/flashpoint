@@ -1,5 +1,14 @@
 # Novità
 
+## 0.7.0 (24 dicembre 2026)
+
+- **Scheda cyber**, dall'argomento *Cyber*: chi è stato colpito, settore, a chi è attribuito, metodo e codici CVE, con i filtri per tipo e per l'Italia. Le falle nel catalogo CISA di quelle già sfruttate sono segnate in rosso. Le notizie sulla stessa vittima stanno in un caso solo. Il registro dura un anno e raccoglie anche gli attacchi raccontati in cronaca.
+- **Il filo della storia**, dentro ogni notizia: *Ricostruisci la vicenda* mette in ordine gli sviluppi degli ultimi 14 giorni e dice che cosa c'è di nuovo da quando l'hai letta. Gli articoli usciti dopo sono segnati.
+- **Storie seguite**: *Segui questa storia* aggiunge da solo gli sviluppi, li mostra in *Per me* e li conserva finché vuoi, fino a venti storie.
+- **Angoli ciechi**, da *Tutto* e *Mondo*: che cosa racconta solo la stampa estera e che cosa solo quella italiana.
+- **Agenti IA**: quattro strumenti in più, tredici in tutto.
+- **Controllo senza IA** anche qui: i nomi che nel testo non ci sono si tolgono, le frasi con numeri o nomi senza riscontro si scartano, i passi di una storia sono sempre titoli delle testate.
+
 ## 0.6.0 (23 dicembre 2026)
 
 - **Accesso per gli agenti IA**: un server MCP dentro Flashpoint, che si accende e si spegne con il programma. Hermes, Claude Code e gli altri agenti hanno nove strumenti: ultime notizie, ricerca, versioni di ogni testata, sentinelle, riepilogo, dati dal vivo, argomenti e fonti, domande e confronto con l'IA locale.

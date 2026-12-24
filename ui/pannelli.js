@@ -15,24 +15,132 @@ const Pannelli = (() => {
     const b = $('#scheda')
     if (b.hidden) ritorno = document.activeElement
     aperta = s.id; s.letta = true
-    const versioni = el('div'), ia = el('div'), segnali = el('div')
+    const versioni = el('div'), ia = el('div'), segnali = el('div'), storia = el('div'), nuove = el('div')
     b.replaceChildren(
       el('div', { class: 'testa-s' }, el('div', { class: 'meta' }, [TEMI[s.tema], s.luogo || s.regione, fa(s.data)].filter(Boolean).join(', ')), croce()),
-      el('h2', null, s.titolo), s.originale ? el('div', { class: 'meta' }, 'Titolo originale: ' + s.originale) : '', el('p', null, s.sommario), segnali, ia,
+      el('h2', null, s.titolo), s.originale ? el('div', { class: 'meta' }, 'Titolo originale: ' + s.originale) : '', nuove, el('p', null, s.sommario), segnali, ia, storia,
       el('h3', null, s.testate > 1 ? `Come la raccontano ${s.testate} testate` : 'La fonte'), versioni)
     segnalata(segnali, s)
     b.hidden = false; b.scrollTop = 0; $('#velo').hidden = false; b.querySelector('.icona').focus({ preventScroll: true })
     $$(`[data-id="${s.id}"]`).forEach(x => x.classList.add('letta'))
-    const riga = v => el('article', { class: 'versione' }, el('div', null, el('strong', null, v.testata), el('span', { class: 'meta' }, fa(v.data))), el('p', { class: 't' }, v.titolo), v.sommario && s.testate > 1 ? el('p', null, v.sommario) : null,
+    let letta = 0
+    const riga = v => el('article', { class: 'versione' }, el('div', null, el('strong', null, v.testata, letta && v.data > letta ? el('span', { class: 'nuovo' }, 'nuovo') : null), el('span', { class: 'meta' }, fa(v.data))), el('p', { class: 't' }, v.titolo), v.sommario && s.testate > 1 ? el('p', null, v.sommario) : null,
       el('button', { class: 'lega', onclick: () => chiama('apri', { id: v.id }).catch(avviso) }, 'Leggi su ' + v.testata))
     versioni.replaceChildren(...s.versioni.map(riga))
     try {
       const d = await chiama('dettagli', { id: s.id })
       if (aperta !== s.id) return
+      // Si segnala solo a chi torna dopo un po', non a chi riapre la scheda appena chiusa
+      if (d.letta_il && Date.now() / 1000 - d.letta_il > 1800) letta = d.letta_il
+      const n = letta ? d.versioni.filter(v => v.data > letta).length : 0
+      if (n) nuove.replaceChildren(el('div', { class: 'dopo' }, `Dall’ultima volta che l’hai aperta, ${fa(letta)}: ${n === 1 ? 'un articolo nuovo' : n + ' articoli nuovi'}.`))
       if (d.versioni.length) versioni.replaceChildren(...d.versioni.map(riga))
+      bloccoFilo(storia, s, letta)
       bloccoIa(ia, s, d)
     } catch (e) { if (aperta === s.id) avviso(e) }
   }
+  // ---- il filo della storia ----
+  const giornoDi = t => { const d = new Date(t * 1000), o = new Date(), ieri = new Date(o - 864e5); return d.toDateString() === o.toDateString() ? 'Oggi' : d.toDateString() === ieri.toDateString() ? 'Ieri' : (x => x[0].toUpperCase() + x.slice(1))(d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })) }
+  const apriPasso = p => { const s = S.storie.find(s => s.id === p.id || s.versioni.some(v => v.id === p.id)); s ? scheda(s) : chiama('apri', { id: p.id }).catch(avviso) }
+  // Un giorno, poi i suoi passi: il titolo è sempre quello di una testata
+  function linea(passi) {
+    const r = []; let g = ''
+    for (const p of passi) {
+      const x = giornoDi(p.data)
+      if (x !== g) { r.push(el('li', { class: 'giorno' }, x)); g = x }
+      r.push(el('li', { class: 'passo' + (p.qui ? ' qui' : '') + (p.nuovo ? ' fresco' : '') }, el('button', { 'aria-current': p.qui ? 'true' : null, onclick: () => p.qui || apriPasso(p) }, el('b', null, p.titolo), el('span', { class: 'meta' }, [p.qui ? 'questa notizia' : p.testate > 1 ? testate(p.testate) : p.testata, 'ore ' + ora(p.data)].join(', ')))))
+    }
+    return el('ol', { class: 'linea' }, ...r)
+  }
+  function bloccoFilo(box, s, letta) {
+    const seguo = () => S.storie.find(x => x.id === s.id)?.filo || s.filo
+    const segui = el('button', { class: 'vuoto-b' })
+    const scrivi = () => { segui.textContent = seguo() ? 'Non seguirla più' : 'Segui questa storia'; segui.title = seguo() ? '' : 'Flashpoint raccoglie da solo gli sviluppi e li conserva finché vuoi' }
+    segui.onclick = async () => { const si = !seguo(); segui.disabled = true; try { S = await chiama('segui', { id: s.id, si }); if (!si) s.filo = ''; mostra(); avviso(si ? 'Ora segui questa storia: gli sviluppi arrivano in “Per me”.' : 'Non segui più questa storia.') } catch (e) { avviso(e) } segui.disabled = false; scrivi() }
+    scrivi()
+    const vedi = el('button', { class: 'vuoto-b', onclick: async () => {
+      vedi.disabled = true; vedi.textContent = S.ia ? 'L’IA sta ricostruendo' : 'Cerco nei giorni scorsi'
+      try {
+        const f = await chiama('filo', { id: s.id, da: letta })
+        if (aperta !== s.id) return
+        const c = f.cambiato
+        corpo.replaceChildren(...[c ? el('div', { class: 'cambiato' }, el('h4', null, c.da ? `Da quando l’hai letta, ${fa(c.da)}` : 'L’ultimo sviluppo'), ...c.frasi.map(x => el('p', null, x.testo, ' ', el('span', { class: 'chi-lo-dice' }, ...nomi(x.fonti))))) : null,
+          f.passi.length > 1 ? linea(f.passi) : el('p', { class: 'meta' }, 'Nelle ultime due settimane non trovo altre notizie su questa vicenda. Se la segui, gli sviluppi si aggiungono qui.'),
+          el('p', { class: 'meta' }, f.con_ia ? 'I titoli sono quelli delle testate: l’IA locale sceglie quali appartengono alla stessa vicenda e può sbagliare.' : 'Senza IA locale si collegano solo le notizie che si somigliano molto.')].filter(Boolean))
+        vedi.remove()
+      } catch (e) { avviso(e); vedi.disabled = false; vedi.textContent = 'Ricostruisci la vicenda' }
+    } }, 'Ricostruisci la vicenda')
+    const corpo = el('div')
+    box.replaceChildren(el('h3', null, 'Il filo della storia'), corpo, el('div', { class: 'fila', style: 'margin-top:10px' }, vedi, segui))
+  }
+  async function fili() {
+    const c = pagina('Storie seguite')
+    let v
+    try { v = (await chiama('fili')).fili } catch (e) { return avviso(e) }
+    if (!c.isConnected) return
+    S.fili.forEach(f => f.nuove = 0); mostra()
+    if (!v.length) return c.replaceChildren(el('div', { class: 'attesa' }, el('h3', null, 'Non segui ancora nessuna storia'), el('p', null, 'Apri una notizia e premi “Segui questa storia”: Flashpoint raccoglie gli sviluppi e li conserva finché vuoi.')))
+    c.replaceChildren(el('div', { class: 'fili' }, ...v.map(f => {
+      const tutti = f.passi, breve = tutti.length > 6, box = el('div')
+      const disegna = si => box.replaceChildren(linea(si ? tutti : tutti.slice(-5)), breve && !si ? el('button', { class: 'lega', onclick: () => disegna(true) }, `Mostra anche i ${tutti.length - 5} passi precedenti`) : '')
+      disegna(false)
+      const art = el('article', null, el('header', null, el('h3', null, f.titolo), el('div', { class: 'meta' }, [f.nuove ? el('span', { class: 'seguita' }, f.nuove === 1 ? 'Uno sviluppo nuovo. ' : f.nuove + ' sviluppi nuovi. ') : null, `Seguita dal ${new Date(f.dal * 1000).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}`].filter(Boolean)),
+        el('button', { class: 'lega', onclick: async () => { try { S = await chiama('segui', { id: f.id, si: false }); mostra(); art.remove(); if (!$('.fili article')) fili() } catch (e) { avviso(e) } } }, 'Non seguirla più')), box)
+      return art
+    })))
+  }
+  // ---- angoli ciechi ----
+  async function angoli(rifai = false) {
+    const di_nuovo = el('button', { class: 'vuoto-b', disabled: true, onclick: () => angoli(true) }, 'Ricontrolla')
+    const c = pagina('Angoli ciechi', di_nuovo)
+    if (!S.ia) return c.replaceChildren(serveIa('Per confrontare notizie in lingue diverse serve l’IA locale.'))
+    c.replaceChildren(el('div', { class: 'attesa' }, el('h3', null, 'Confronto le testate'), el('p', { id: 'passo-a' }, 'Può servire un minuto.')))
+    let v
+    try { v = await chiama('angoli', { rifai }) } catch (e) { if (c.isConnected) { di_nuovo.disabled = false; c.replaceChildren(el('div', { class: 'attesa' }, el('h3', null, 'Il confronto non è riuscito'), el('p', null, String(e)))) } return }
+    if (!c.isConnected) return
+    di_nuovo.disabled = false
+    const voce = x => el('article', null, el('button', { onclick: () => apriPasso(x) }, el('h3', null, x.titolo)), x.sommario ? el('p', null, x.sommario) : null, el('div', { class: 'meta' }, `${x.testate.join(', ')}. ${(t => t[0].toUpperCase() + t.slice(1))(fa(x.data))}`))
+    const lato = (t, spiega, l, niente) => el('section', null, el('h2', null, t), el('p', { class: 'aiuto' }, spiega), ...(l.length ? l.map(voce) : [el('p', { class: 'niente' }, niente)]))
+    c.replaceChildren(el('div', { class: 'angoli' },
+      lato('Ne parla l’estero, non l’Italia', 'Raccontate da almeno due testate straniere e da nessuna italiana.', v.estero, 'Nelle ultime 48 ore le testate italiane hanno raccontato tutto quello che c’è su almeno due straniere.'),
+      lato('Ne parla l’Italia, non l’estero', 'Notizie dal mondo riprese da almeno tre testate italiane e da nessuna straniera.', v.italia, 'Nelle ultime 48 ore non trovo notizie dal mondo raccontate solo in Italia.'),
+      el('p', { class: 'meta' }, `Ultime 48 ore, controllate ${fa(v.quando)}. Il confronto riguarda ${v.testate_estere} testate straniere e ${v.testate_italiane} italiane, quelle che Flashpoint legge: altre possono averne parlato. Le notizie uscite da meno di tre ore non contano ancora. L’IA locale può sbagliare.`)))
+  }
+  const passoAngoli = t => { const p = $('#passo-a'); if (p) p.textContent = t + '.' }
+  const serveIa = t => el('div', { class: 'attesa' }, el('h3', null, 'Serve l’IA locale'), el('p', null, t), el('button', { class: 'pieno', style: 'margin-top:16px', onclick: () => scelte('ia') }, 'Collega l’IA'))
+  // ---- scheda cyber ----
+  const TIPI = { attacco: 'Attacchi', falla: 'Falle', truffa: 'Truffe', indagine: 'Indagini' }
+  let cy = { tipo: '', italia: false, giorni: 30 }, ridisegnaCasi = null
+  function cyber() {
+    const periodo = el('select', { 'aria-label': 'Periodo', onchange: e => { cy.giorni = +e.target.value; carica() } }, ...[[7, 'Ultimi 7 giorni'], [30, 'Ultimi 30 giorni'], [90, 'Ultimi tre mesi'], [366, 'Ultimo anno']].map(([v, n]) => el('option', { value: v, selected: v === cy.giorni }, n)))
+    const c = pagina('Scheda cyber', periodo), box = el('div', { class: 'cyber' })
+    c.append(box)
+    let v = null
+    async function carica() { try { v = await chiama('casi', { giorni: cy.giorni }); if (c.isConnected) disegna() } catch (e) { avviso(e) } }
+    const campo = (n, x) => x ? el('div', null, el('dt', null, n), el('dd', null, x)) : null
+    const falla = f => el('button', { class: 'cve' + (f.sfruttata ? ' usata' : ''), title: f.sfruttata ? `${f.prodotto}: nel catalogo CISA delle falle già sfruttate dal ${f.dal.split('-').reverse().join('/')}` : 'Apri la descrizione', onclick: () => ente('https://nvd.nist.gov/vuln/detail/' + f.cve) }, el('b', null, f.cve), f.sfruttata ? el('span', null, f.ransomware ? 'già sfruttata, anche nei ransomware' : 'già sfruttata') : null)
+    const caso = x => el('article', { class: 'caso' }, el('time', null, new Date(x.data * 1000).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }), el('span', { class: 'meta' }, { attacco: 'attacco', falla: 'falla', truffa: 'truffa', indagine: 'indagine' }[x.tipo])),
+      el('div', null, el('button', { onclick: () => apriPasso(x.notizie[0]) }, el('h3', null, x.colpito || x.titolo)), x.colpito ? el('p', null, x.titolo) : null,
+        x.settore || x.attore || x.metodo ? el('dl', null, campo('Settore', x.settore), campo(x.tipo === 'indagine' ? 'Nome' : 'Attribuito a', x.attore), campo('Come', x.metodo)) : null,
+        x.falle.length ? el('div', { class: 'cve-l' }, ...x.falle.slice(0, 6).map(falla), x.falle.length > 6 ? el('span', { class: 'meta' }, `e altre ${x.falle.length - 6}`) : null) : null,
+        el('div', { class: 'meta' }, x.notizie.length > 1 ? [`${x.notizie.length} notizie: `, ...x.notizie.slice(0, 4).map((n, i) => el('button', { class: 'chi', title: n.titolo, onclick: () => apriPasso(n) }, (i ? ', ' : '') + n.testata + ' ' + new Date(n.data * 1000).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })))] : x.notizie[0].testate > 1 ? testate(x.notizie[0].testate) : x.notizie[0].testata)))
+    function disegna() {
+      const tutti = v.casi.filter(x => !cy.italia || x.italia), l = tutti.filter(x => !cy.tipo || x.tipo === cy.tipo), n = t => tutti.filter(x => x.tipo === t).length
+      const lettura = v.da_leggere ? `L’IA sta leggendo le notizie: ${v.letti} di ${v.da_leggere}.` : v.errore ? `La lettura si è interrotta: ${v.errore} Riprende alla prossima raccolta.` : !S.ia ? 'L’IA locale non è collegata: si vedono solo le falle con un codice CVE.' : ''
+      const lato = (t, x) => x.length ? el('section', null, el('h4', null, t), ...x.map(y => el('div', { class: 'dato' }, el('span', null, y.nome), el('strong', null, y.casi)))) : null
+      const gravi = tutti.flatMap(x => x.falle.filter(f => f.sfruttata)).length, alto = c.scrollTop
+      box.replaceChildren(el('div', null,
+        el('div', { class: 'fila' }, el('div', { class: 'scambio', role: 'group', 'aria-label': 'Tipo' }, el('button', { 'aria-pressed': String(!cy.tipo), onclick: () => { cy.tipo = ''; disegna() } }, `Tutti ${tutti.length}`), ...Object.entries(TIPI).map(([k, t]) => el('button', { 'aria-pressed': String(cy.tipo === k), onclick: () => { cy.tipo = k; disegna() } }, `${t} ${n(k)}`))), spunta('Solo Italia', cy.italia, si => { cy.italia = si; disegna() })),
+        lettura ? el('p', { class: 'meta', role: 'status', style: 'margin-top:12px' }, lettura) : null,
+        ...(l.length ? l.slice(0, 150).map(caso) : [el('p', { class: 'niente' }, v.da_leggere ? 'I primi casi compaiono qui tra poco.' : 'Nessun caso con queste scelte.')])),
+        el('aside', null, lato('Settori più colpiti', v.settori), lato('Nomi citati', v.gruppi), gravi ? el('p', { class: 'grave' }, gravi === 1 ? 'Una falla di questo elenco è già sfruttata.' : `${gravi} falle di questo elenco sono già sfruttate.`) : null,
+          el('p', { class: 'meta' }, `Settore, nomi e metodo li ricava l’IA locale da titoli e sommari. I nomi che nel testo non ci sono vengono tolti, e quello che la notizia non dice manca. ${v.dal ? `Il registro parte dal ${new Date(v.dal * 1000).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })} e dura un anno. ` : ''}Falle sfruttate: catalogo CISA.`)))
+      c.scrollTop = alto
+    }
+    ridisegnaCasi = () => { if (c.isConnected) carica() }
+    carica()
+  }
+  const passoCasi = () => ridisegnaCasi?.()
   function segnalata(box, s) {
     box.replaceChildren(...(s.sentinelle || []).map(x => el('div', { class: 'segnale' }, el('div', null, el('strong', null, 'Sentinella: ' + x.testo), x.motivo ? el('p', null, x.motivo + '.') : null),
       el('button', { class: 'lega', title: 'Toglie la segnalazione e lo ricorda per le prossime', onclick: async () => {
@@ -348,7 +456,7 @@ const Pannelli = (() => {
       ...(!o.agenti ? [] : [
         el('h4', null, 'Collega un agente'), el('div', { class: 'scambio scelta-a', role: 'group', 'aria-label': 'Agente' }, ...Object.entries({ hermes: 'Hermes', claude: 'Claude Code', altri: 'Altri con MCP', http: 'Senza MCP' }).map(([k, n]) => el('button', { 'aria-pressed': String(k === perChi), onclick: () => { perChi = k; rid() } }, n))),
         el('p', { class: 'meta', style: 'margin:10px 0 6px' }, dove), el('pre', { class: 'codice', tabindex: '0' }, testo), el('button', { class: 'vuoto-b', style: 'margin-top:10px', onclick: () => copia(testo, 'Istruzioni') }, 'Copia'),
-        el('h4', null, 'Che cosa può fare'), el('p', { class: 'aiuto', style: 'margin:0' }, a.strumenti.map(s => s.titolo).join(', ') + '. Le ultime due usano la tua IA locale.'),
+        el('h4', null, 'Che cosa può fare'), el('p', { class: 'aiuto', style: 'margin:0' }, a.strumenti.map(s => s.titolo).join(', ') + '. Alcuni usano la tua IA locale.'),
         el('h4', null, 'Ultime richieste'), el('div', { id: 'richieste', style: 'max-width:760px' }, ...richieste(a)),
         el('h4', null, 'Altri computer di casa'), spunta('Rispondi anche agli altri computer della rete', o.agenti_rete, si => cambia(o => o.agenti_rete = si).then(rid)),
         el('p', { class: 'meta', style: 'max-width:62ch' }, o.agenti_rete ? 'Windows può chiederti di permettere Flashpoint nel firewall: consenti solo le reti private. La chiave viaggia in chiaro, quindi usala solo nella rete di casa e non aprire questa porta sul router.' : 'Serve se l’agente gira su un altro PC, su un NAS o in WSL. Chi si collega deve avere una chiave, che Flashpoint crea da solo.'),
@@ -365,5 +473,5 @@ const Pannelli = (() => {
       el('h4', null, 'Informazioni'), el('p', { class: 'aiuto' }, `Flashpoint ${S.versione}. Il riepilogo automatico si prepara se il programma è aperto. Le notizie restano sul PC per due settimane, i riepiloghi per sempre.`),
       el('p', { class: 'aiuto' }, 'Titoli e sommari appartengono alle rispettive testate e qui si leggono come in un normale lettore RSS. Dati: INGV; Dipartimento della Protezione Civile (CC-BY 4.0); GDACS; CISA; Banca centrale europea. Confini delle regioni: ISTAT, openpolis (CC-BY). Carta del mondo: Natural Earth.')]
   }
-  return { scheda, chiudi, scelte, riepilogo, statoIa, domande, passoDomanda, passoSentinelle, passoAgenti }
+  return { scheda, chiudi, scelte, riepilogo, statoIa, domande, passoDomanda, passoSentinelle, passoAgenti, cyber, passoCasi, fili, angoli, passoAngoli }
 })()

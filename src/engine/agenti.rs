@@ -3,7 +3,7 @@
 //! Si legge soltanto. Di norma risponde solo a questo computer; dagli altri serve una chiave.
 use super::storie::Storia;
 use super::testo::{accorcia, semplice, senza_coda};
-use super::{luoghi, ragiona, temi::TEMI, tempo, Motore, Res};
+use super::{cyber, luoghi, ragiona, temi::TEMI, tempo, Motore, Res};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -478,6 +478,14 @@ pub fn strumenti() -> Vec<Value> {
             "giorno": { "type": "string", "description": "AAAA-MM-GG; se manca, il più recente" } }), &[]),
         s("dati_dal_vivo", "Dati dal vivo", "Dati ufficiali aggiornati: terremoti (INGV), allerte della Protezione Civile, falle informatiche già sfruttate (CISA), emergenze nel mondo (GDACS), cambi dell'euro (BCE).", json!({
             "quali": { "type": "array", "items": { "type": "string", "enum": DATI.map(|d| d.0) }, "description": "Quali dati; se manca, tutti" } }), &[]),
+        s("casi_cyber", "Scheda cyber", "Registro dei fatti di cybersicurezza ricavati dalle notizie: chi è stato colpito, settore, chi attacca, metodo, codici CVE e quali falle sono già sfruttate secondo CISA. I campi che le notizie non dicono mancano.", json!({
+            "giorni": { "type": "integer", "minimum": 1, "maximum": 366, "default": 30, "description": "Quanti giorni indietro guardare" },
+            "tipo": { "type": "string", "enum": cyber::TIPI, "description": "Solo questo tipo di fatto" },
+            "solo_italia": { "type": "boolean", "default": false, "description": "Solo i fatti che riguardano l'Italia" },
+            "quante": quante }), &[]),
+        s("filo_della_storia", "Il filo della storia", "Come si è sviluppata una vicenda negli ultimi 14 giorni: i passi in ordine di tempo, con i titoli delle testate, e che cosa c'è di nuovo. Con l'IA locale collegata può richiedere decine di secondi; senza, collega solo le notizie molto simili.", json!({ "id": id }), &["id"]),
+        s("storie_seguite", "Storie seguite", "Le vicende che l'utente ha scelto di seguire, con tutti i passi e quelli che non ha ancora visto.", json!({}), &[]),
+        s("angoli_ciechi", "Angoli ciechi", "Notizie dal mondo delle ultime 48 ore raccontate solo dalla stampa estera o solo da quella italiana, tra le testate che Flashpoint legge. Può richiedere un minuto e funziona solo se l'IA locale è collegata.", json!({}), &[]),
         s("argomenti_e_fonti", "Argomenti e fonti", "Che cosa c'è nell'archivio: argomenti, regioni, testate, temi sorvegliati, giorni con riepilogo, ora dell'ultima raccolta.", json!({}), &[]),
         s("chiedi", "Chiedi alle notizie", "Fa una domanda in italiano all'IA locale di Flashpoint, che risponde citando gli articoli e segnala i dati da verificare. Può richiedere decine di secondi e funziona solo se l'IA locale è collegata: se sai ragionare da te preferisci cerca_notizie.", json!({
             "domanda": { "type": "string", "maxLength": 500 } }), &["domanda"]),
@@ -647,6 +655,38 @@ fn usa_ora(m: &Motore, nome: &str, a: &Value) -> Res<Value> {
                 }
             }
             Ok(r)
+        }
+        "casi_cyber" => {
+            let tipo = testo(a, "tipo").map(semplice);
+            if tipo.as_deref().is_some_and(|t| !cyber::TIPI.contains(&t)) {
+                return Err(format!("Tipo sconosciuto. Quelli validi: {}.", cyber::TIPI.join(", ")));
+            }
+            let italia = a["solo_italia"] == true || testo(a, "solo_italia").is_some_and(|x| ["true", "1", "si", "sì"].contains(&x));
+            let c = m.casi(intero(a, "giorni", 30, 1, 366)?)?;
+            let v: Vec<Value> = c["casi"].as_array().map(|l| l.iter().filter(|x| tipo.as_deref().is_none_or(|t| x["tipo"] == t) && (!italia || x["italia"] == true)).map(|x| {
+                let mut j = json!({ "tipo": x["tipo"], "titolo": x["titolo"], "data": quando(x["data"].as_i64().unwrap_or(0)), "colpito": x["colpito"], "settore": x["settore"], "attore": x["attore"], "metodo": x["metodo"], "italia": x["italia"], "falle": x["falle"],
+                    "notizie": x["notizie"].as_array().map(|n| n.iter().take(6).map(|n| json!({ "titolo": n["titolo"], "testata": n["testata"], "data": quando(n["data"].as_i64().unwrap_or(0)), "link": n["link"] })).collect::<Vec<_>>()) });
+                if let Some(o) = j.as_object_mut() {
+                    o.retain(|_, v| v != "" && *v != json!([]));
+                }
+                j
+            }).collect()).unwrap_or_default();
+            let n = intero(a, "quante", 15, 1, 50)? as usize;
+            Ok(json!({ "trovati": v.len(), "casi": v.into_iter().take(n).collect::<Vec<_>>(), "settori_piu_colpiti": c["settori"], "gruppi_citati": c["gruppi"] }))
+        }
+        "filo_della_storia" => {
+            let f = m.filo(testo(a, "id").ok_or("Manca l'id della notizia.")?, 0)?;
+            Ok(json!({ "passi": f["passi"].as_array().map(|p| p.iter().map(|p| json!({ "id": p["id"], "titolo": p["titolo"], "testata": p["testata"], "quante_testate": p["testate"], "data": quando(p["data"].as_i64().unwrap_or(0)), "link": p["id"].as_str().and_then(|i| m.link(i).ok()), "di_partenza": p["qui"] })).collect::<Vec<_>>()),
+                "novita": f["cambiato"]["frasi"].as_array().map(|l| l.iter().map(|x| json!({ "testo": x["testo"], "testate": x["fonti"].as_array().map(|f| f.iter().map(|y| y["testata"].clone()).collect::<Vec<_>>()) })).collect::<Vec<_>>()), "scelti_dall_ia": f["con_ia"] }))
+        }
+        "storie_seguite" => {
+            let v = m.fili(false)?;
+            Ok(json!({ "storie": v["fili"].as_array().map(|l| l.iter().map(|f| json!({ "titolo": f["titolo"], "seguita_dal": quando(f["dal"].as_i64().unwrap_or(0)), "novita": f["nuove"], "passi": f["passi"].as_array().map(|p| p.iter().map(|p| json!({ "id": p["id"], "titolo": p["titolo"], "testata": p["testata"], "quante_testate": p["testate"], "data": quando(p["data"].as_i64().unwrap_or(0)), "link": p["link"], "nuovo": p["nuovo"] })).collect::<Vec<_>>()) })).collect::<Vec<_>>()) }))
+        }
+        "angoli_ciechi" => {
+            let v = m.angoli(false)?;
+            let l = |k: &str| v[k].as_array().map(|a| a.iter().map(|x| json!({ "id": x["id"], "titolo": x["titolo"], "titolo_originale": x["originale"], "testate": x["testate"], "luogo": x["luogo"], "data": quando(x["data"].as_i64().unwrap_or(0)), "link": x["link"] })).collect::<Vec<_>>());
+            Ok(json!({ "controllati": quando(v["quando"].as_i64().unwrap_or(0)), "solo_stampa_estera": l("estero"), "solo_stampa_italiana": l("italia"), "nota": format!("Confronto tra {} testate estere e {} italiane: altre possono averne parlato.", v["testate_estere"], v["testate_italiane"]) }))
         }
         "argomenti_e_fonti" => {
             let o = m.opzioni();
