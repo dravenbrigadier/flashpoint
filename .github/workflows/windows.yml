@@ -25,7 +25,7 @@ jobs:
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Prepara
         run: |
           rustup toolchain install stable --profile minimal

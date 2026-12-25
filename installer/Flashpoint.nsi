@@ -102,9 +102,9 @@ Section "${NOME}" SecBase
   SetOutPath "$INSTDIR"
   SetOverwrite try
   ClearErrors
-  File "${DA}/Flashpoint.exe"
+  File "${DA}\Flashpoint.exe"
   !ifdef DLL
-    File "${DA}/WebView2Loader.dll"
+    File "${DA}\WebView2Loader.dll"
   !else
     ; Compilato con gli strumenti Microsoft è già dentro il programma
     Delete "$INSTDIR\WebView2Loader.dll"
