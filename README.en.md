@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/copertina.jpg" alt="Flashpoint" width="100%"></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.7.0-ff5b45?style=for-the-badge&labelColor=14100f" alt="version 0.7.0">
+  <img src="https://img.shields.io/badge/version-0.7.1-ff5b45?style=for-the-badge&labelColor=14100f" alt="version 0.7.1">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-b07b45?style=for-the-badge&labelColor=14100f" alt="Windows 10 | 11">
   <img src="https://img.shields.io/badge/Rust-Tauri%202-b07b45?style=for-the-badge&labelColor=14100f&logo=rust&logoColor=white" alt="Rust, Tauri 2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-b07b45?style=for-the-badge&labelColor=14100f" alt="MIT"></a>
@@ -53,7 +53,7 @@ The list is in [`assets/fonti.json`](assets/fonti.json). Headlines and summaries
 
 ## Build
 
-On Windows run `build.bat` (needs [Rust](https://rustup.rs) with the Visual Studio tools). On Linux, `tools/windows.sh` cross-compiles the program and the installer. Tests: `cargo test --lib --tests`.
+On Windows run `build.bat` (needs [Rust](https://rustup.rs) with the Visual Studio tools). On Linux, `tools/windows.sh` cross-compiles the program and the installer. Since 0.7.1, release installers are built by GitHub on Windows from this code; check one with `gh attestation verify <file> --repo dravenbrigadier/flashpoint`. Tests: `cargo test --lib --tests`.
 
 ## Origin
 

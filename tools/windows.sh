@@ -12,4 +12,4 @@ export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc-posix
 export RUSTFLAGS="-L native=$GCC -L native=/usr/x86_64-w64-mingw32/lib -C link-arg=-static-libgcc"
 cargo build --release -Zbuild-std=std,panic_unwind --target x86_64-pc-windows-gnu --target-dir target/win "$@"
 VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-makensis -V2 -DVERSIONE="$VER" -DDA="$PWD/target/win/x86_64-pc-windows-gnu/release" installer/Flashpoint.nsi
+makensis -V2 -INPUTCHARSET UTF8 -DDLL -DVERSIONE="$VER" -DDA="$PWD/target/win/x86_64-pc-windows-gnu/release" installer/Flashpoint.nsi

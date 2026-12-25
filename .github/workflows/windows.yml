@@ -1,0 +1,59 @@
+# Compila Flashpoint su Windows con gli strumenti Microsoft, lo prova e lo fa analizzare da Defender.
+# Il risultato resta tra i file dell'esecuzione: la Release si pubblica a mano.
+name: Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["src/**", "ui/**", "assets/**", "icons/**", "installer/**", "tests/**", "tools/*.ps1", "Cargo.*", "build.rs", "tauri.conf.json", ".github/workflows/windows.yml"]
+permissions:
+  contents: read
+  id-token: write      # servono solo per la firma di provenienza
+  attestations: write
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  compila:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      # Niente librerie di Visual C++ da installare a parte
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Prepara
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          "VER=$v" >> $env:GITHUB_ENV
+      - name: Test
+        run: cargo test --locked --lib --tests
+      - name: Compila
+        run: |
+          cargo build --locked --release --bin Flashpoint
+          if ($LASTEXITCODE) { exit 1 }
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 /INPUTCHARSET UTF8 "/DVERSIONE=$env:VER" "/DDA=$pwd\target\release" installer\Flashpoint.nsi
+          if ($LASTEXITCODE) { exit 1 }
+          $h = (Get-FileHash "Flashpoint-Setup-$env:VER.exe").Hash.ToLower()
+          "## Flashpoint $env:VER`n`nSHA-256 dell'installer: ``$h```n" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Flashpoint-Setup-${{ env.VER }}
+          path: Flashpoint-Setup-*.exe
+          if-no-files-found: error
+      - name: Prova su Windows
+        run: ./tools/prova-windows.ps1 $env:VER
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Provenienza
+        if: github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: Flashpoint-Setup-*.exe

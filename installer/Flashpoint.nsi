@@ -1,8 +1,9 @@
 ; Flashpoint: installer per l'utente corrente, senza permessi di amministratore.
-; Uso: makensis -DVERSIONE=0.7.0 -DDA=cartella-con-Flashpoint.exe installer/Flashpoint.nsi
+; Uso: makensis -DVERSIONE=0.7.1 -DDA=cartella-con-Flashpoint.exe [-DDLL] installer/Flashpoint.nsi
 ; Con /S /AGGIORNA (usato dal programma) aspetta la chiusura, sostituisce i file e riapre.
 Unicode true
-SetCompressor /SOLID lzma
+; Non compresso: gli antivirus vedono i file così come sono, invece di insospettirsi
+SetCompress off
 ManifestDPIAware true
 RequestExecutionLevel user
 
@@ -23,6 +24,7 @@ InstallDirRegKey HKCU "${CHIAVE}" "InstallLocation"
 
 VIProductVersion "${VERSIONE}.0"
 VIAddVersionKey /LANG=1040 "ProductName" "${NOME}"
+VIAddVersionKey /LANG=1040 "CompanyName" "Stefano Alessandri"
 VIAddVersionKey /LANG=1040 "FileDescription" "${NOME}: installazione"
 VIAddVersionKey /LANG=1040 "FileVersion" "${VERSIONE}"
 VIAddVersionKey /LANG=1040 "ProductVersion" "${VERSIONE}"
@@ -101,7 +103,12 @@ Section "${NOME}" SecBase
   SetOverwrite try
   ClearErrors
   File "${DA}/Flashpoint.exe"
-  File "${DA}/WebView2Loader.dll"
+  !ifdef DLL
+    File "${DA}/WebView2Loader.dll"
+  !else
+    ; Compilato con gli strumenti Microsoft è già dentro il programma
+    Delete "$INSTDIR\WebView2Loader.dll"
+  !endif
   ${If} ${Errors}
     MessageBox MB_OK|MB_ICONSTOP "Non è stato possibile scrivere in $INSTDIR. Chiudi ${NOME} e ripeti l'installazione." /SD IDOK
     SetErrorLevel 2

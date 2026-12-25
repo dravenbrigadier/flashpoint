@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/copertina.jpg" alt="Flashpoint" width="100%"></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/versione-0.7.0-ff5b45?style=for-the-badge&labelColor=14100f" alt="versione 0.7.0">
+  <img src="https://img.shields.io/badge/versione-0.7.1-ff5b45?style=for-the-badge&labelColor=14100f" alt="versione 0.7.1">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-b07b45?style=for-the-badge&labelColor=14100f" alt="Windows 10 | 11">
   <img src="https://img.shields.io/badge/Rust-Tauri%202-b07b45?style=for-the-badge&labelColor=14100f&logo=rust&logoColor=white" alt="Rust, Tauri 2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licenza-MIT-b07b45?style=for-the-badge&labelColor=14100f" alt="MIT"></a>
@@ -128,6 +128,7 @@ In `%APPDATA%\Flashpoint\notizie.db`: notizie per due settimane, giudizi delle s
 
 - Su Windows: `build.bat` (serve [Rust](https://rustup.rs) con gli strumenti di Visual Studio).
 - Da Linux, con l'installer: `tools/windows.sh`.
+- Dalla 0.7.1 l'installer delle Release è compilato da GitHub su Windows, a partire da questo codice ([Windows](.github/workflows/windows.yml)). Per verificare da dove viene il file: `gh attestation verify Flashpoint-Setup-0.7.1.exe --repo dravenbrigadier/flashpoint`.
 - Prove: `cargo test --lib --tests`. Per capire perché un'IA non si collega: `cargo run --example ia -- http://127.0.0.1:8080`. Per provare senza rete ci sono notizie inventate in `tools/prova.py` e un'anteprima nel browser in `examples/anteprima.rs`.
 
 ## Origine

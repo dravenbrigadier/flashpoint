@@ -1,5 +1,11 @@
 # Novità
 
+## 0.7.1 (25 dicembre 2026)
+
+- **Microsoft Defender** segnalava l'installer 0.7.0 come `Trojan:Script/Wacatac.H!ml`, un giudizio automatico. Ora il programma è compilato da GitHub su Windows, con gli strumenti Microsoft, e l'installer non è compresso. A ogni compilazione viene analizzato da Defender, installato e aperto.
+- **Provenienza verificabile**: per ogni file si può controllare da quale codice è stato compilato.
+- Il programma non ha più una DLL a parte. Le funzioni sono quelle della 0.7.0.
+
 ## 0.7.0 (24 dicembre 2026)
 
 - **Scheda cyber**, dall'argomento *Cyber*: chi è stato colpito, settore, a chi è attribuito, metodo e codici CVE, con i filtri per tipo e per l'Italia. Le falle nel catalogo CISA di quelle già sfruttate sono segnate in rosso. Le notizie sulla stessa vittima stanno in un caso solo. Il registro dura un anno e raccoglie anche gli attacchi raccontati in cronaca.
